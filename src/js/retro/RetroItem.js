@@ -1,15 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
-import { LIST_ITEM_TYPES } from "../../enums/listItems.js";
-import { LIST_VIEW_TYPES } from "../../enums/listViews.js";
-import { isRetro } from "../../functions/fileFormats.js";
-import { deletePath } from "../../functions/listFuncs.js";
-import { fileTypeHtml } from "./components/badges.js";
-import { getRASystemID } from "../../functions/metaData/raSystem.js";
-import { iconsHtml } from "../icons.js";
-import { ContextMenu, setPosition } from "../contextMenu/contextMenu.js";
-import { SORT_NAMES } from "../../functions/filesSort.js";
-import { ui } from "../../../main.js";
-import { CONTEXT_ITEM_TYPES } from "../../enums/contextMenuItemTypes.js";
+import { LIST_ITEM_TYPES } from "../enums/listItems.js";
+import { LIST_VIEW_TYPES } from "../enums/listViews.js";
+import { isRetro } from "../functions/fileFormats.js";
+import { deletePath } from "../functions/listFuncs.js";
+import { fileTypeHtml } from "../elements/listItems/components/badges.js";
+import { getRASystemID } from "../functions/metaData/raSystem.js";
+import { iconsHtml } from "../elements/icons.js";
+import { ContextMenu, setPosition } from "../elements/contextMenu/contextMenu.js";
+import { SORT_NAMES } from "../functions/filesSort.js";
+import { ui } from "../../main.js";
+import { CONTEXT_ITEM_TYPES } from "../enums/contextMenuItemTypes.js";
 
 const retroFileHtml = (item) => {
     const { name, normalizedName, is_dir, is_file, is_symlink, size, normalizedSize, modifiedDate, readonly, hidden, type, fileType } = item;

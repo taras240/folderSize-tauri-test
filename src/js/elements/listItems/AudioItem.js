@@ -8,7 +8,6 @@ import { fileHtml } from "../listItems.js";
 import { fileTypeHtml } from "./components/badges.js";
 import { getMetaData } from "../../functions/metaData/metaData.js";
 import { CONTEXT_ITEM_TYPES } from "../../enums/contextMenuItemTypes.js";
-import { openWithRetroarch } from "./RetroItem.js";
 import { ContextMenu, setPosition } from "../contextMenu/contextMenu.js";
 
 const audioFileHtml = (item) => {

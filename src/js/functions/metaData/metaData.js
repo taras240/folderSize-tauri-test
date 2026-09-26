@@ -5,7 +5,7 @@ import { getFromMetaLibrary, pushToMetaLibrary } from '../../config.js';
 let hashes;
 let isWorking = false;
 let query = [];
-export const getMetaData = async (file, { isVideo, isAudio, isRetro } = {}) => {
+export const getMetaData = async (file, { isVideo, isAudio } = {}) => {
     if (file.type === LIST_ITEM_TYPES.URL) return file;
     if (isAudio) {
         try {
@@ -26,32 +26,6 @@ export const getMetaData = async (file, { isVideo, isAudio, isRetro } = {}) => {
         } catch (e) {
             console.log(e);
             return {};
-        }
-    }
-    if (isRetro) {
-        isWorking = true;
-        let { fileType, path } = file;
-
-        if (!hashes) {
-            hashes = await fetch("/all-hashes.json").then(resp => resp.json());
-        }
-        try {
-            if (fileType === "zip") {
-                fileType = await invoke("get_zip_file_extension", {
-                    path
-                })
-            }
-            const system = await getRASystemID({ fileType }) + "";
-            const hash = await invoke("get_ra_hash", {
-                path: file.path,
-                system,
-            })
-            const meta = hashes[hash];
-            // console.log({ hash, meta });
-            return meta;
-        } catch (e) {
-            console.log(e);
-            return false;
         }
     }
 
