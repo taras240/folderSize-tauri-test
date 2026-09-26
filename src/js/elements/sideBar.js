@@ -1,21 +1,32 @@
 import { fromHtml } from "../functions/html.js";
 
-export function sideBarElement({ sidebarItems, onClick }) {
+export function SidebarElement({ sidebarItems = [], onClick }) {
     const sidebar = fromHtml(`
-            <aside#app-sidebar.sidebar/>
+            <aside#app-sidebar.sidebar>
+                <.sidebar-container/>
+            </aside>
         `)
-    const sidebarPathList = fromHtml(`<.sidebar-container/>`)
+    updateSidebar({ sidebar, sidebarItems, onClick });
+    sidebar.addEventListener("click", (event) => {
+        const targetSidebarItem = event.target.closest(".sidebar-path");
+        if (targetSidebarItem) {
+            const path = targetSidebarItem.dataset.path;
+            onClick?.(path);
+        }
+    })
+    return sidebar;
+}
+export function updateSidebar({ sidebar, sidebarItems = [], onClick }) {
+    const sidebarPathList = sidebar.querySelector(`.sidebar-container`);
     const pathElements = sidebarItems
         .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
         .map(pathItem => {
             const pathElement = fromHtml(`
-            <.sidebar-element>${pathItem.label}</>
+            <.sidebar-element.sidebar-path data-path="${pathItem.path}">${pathItem.label}</>
             `);
-            pathElement.addEventListener("click", (event) => onClick?.(pathItem.path));
+            // pathElement.addEventListener("click", () => onClick?.(pathItem.path));
             return pathElement;
         });
 
-    sidebarPathList.append(...pathElements);
-    sidebar.append(sidebarPathList);
-    return sidebar;
+    sidebarPathList?.replaceChildren(...pathElements);
 }

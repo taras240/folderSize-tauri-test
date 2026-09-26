@@ -133,6 +133,7 @@ async fn list_dir(path: String) -> Result<Vec<DirEntry>, String> {
 
     Ok(result)
 }
+
 #[tauri::command]
 fn full_files_list(path: String) -> Result<Vec<DirEntry>, String> {
     let real_path = parse_env_path(&path);
@@ -186,6 +187,48 @@ fn full_files_list(path: String) -> Result<Vec<DirEntry>, String> {
     Ok(result)
 }
 
+#[tauri::command]
+async fn get_file_details(path: String) -> Result<DirEntry, String> {
+    let real_path = std::path::PathBuf::from(parse_env_path(&path));
+
+    let meta = fs::metadata(&real_path).map_err(|e| e.to_string())?;
+
+    let full_path = fs::canonicalize(&real_path)
+        .unwrap_or(real_path.clone())
+        .to_string_lossy()
+        .replace(r"\\?\", "");
+
+    Ok(DirEntry {
+        name: real_path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default(),
+
+        is_dir: meta.is_dir(),
+        is_file: meta.is_file(),
+
+        size: meta.is_file().then(|| meta.len()),
+
+        modified: meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_millis()),
+
+        created: meta
+            .created()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_millis()),
+
+        readonly: meta.permissions().readonly(),
+
+        hidden: meta.is_symlink(),
+        is_symlink: meta.is_symlink(),
+
+        path: full_path,
+    })
+}
 #[tauri::command]
 fn delete_path(path: String, permanent: bool) -> Result<(), String> {
     if !Path::new(&path).exists() {
@@ -284,6 +327,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_dir,
             full_files_list,
+            get_file_details,
             list_disks,
             delete_path,
             delete_path_to_trash,

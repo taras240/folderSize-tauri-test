@@ -30,11 +30,13 @@ export const FolderElement = (item) => {
     const { name, size, modified, readonly, hidden, path } = item;
     const li = document.createElement("li");
     li.dataset.type = LIST_ITEM_TYPES.FOLDER;
+    li.dataset.path = path;
     li.classList.add("folder__list-item");
     li.innerHTML = fileHtml(item);
     li.querySelector(".delete-button")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         await deletePath({ path, onDeleted: () => li.remove() });
     })
+
     return li;
 }

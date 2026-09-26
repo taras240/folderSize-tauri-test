@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-export const isAudio = ({ fileType }) => {
+export const isAudio = ({ fileType, path }) => {
+    fileType ??= path?.split('.').pop();
     const audioFormatsArray = ["mp3", "flac", "m4a"];
     return audioFormatsArray.includes(fileType?.toLowerCase());
 }

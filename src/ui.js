@@ -3,12 +3,12 @@ import { statusLine } from "./js/elements/controls.js";
 import { GO_TO_DIRECTIONS } from "./js/enums/gotoDirections.js";
 import { isAudio, isVideo } from "./js/functions/fileFormats.js";
 import { fromHtml } from "./js/functions/html.js";
-import { doSizeCache, getDrives, getFolderItems } from "./js/functions/listFuncs.js";
+import { deletePath, doSizeCache, getDrives, getFolderItems } from "./js/functions/listFuncs.js";
 import { getMetaData } from "./js/functions/metaData/metaData.js";
 import { headerElement } from "./js/elements/header.js";
 import { mainList } from "./js/elements/list.js";
 import { itemBadge, listElement } from "./js/elements/listItems.js"
-import { sideBarElement } from "./js/elements/sideBar.js";
+import { SidebarElement } from "./js/elements/sideBar.js";
 import { appWindow } from "./main.js";
 
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
@@ -51,8 +51,12 @@ export class UI {
         this.openFolder();
         this.player = new Player();
     }
-    async editMetaData({ file, element }) {
-        ui.app.querySelectorAll(".modal").forEach(m => m.remove());
+    async editMetaData({ file, path }) {
+        if (!file) {
+            file = await invoke("get_file_details", { path });
+            file.normalizedName = file.name.replace(/\.([a-z0-9.]+)$/i, "")
+        }
+        this.app.querySelectorAll(".modal").forEach(m => m.remove());
         openWidget("tags", {
             file,
         });
@@ -66,7 +70,7 @@ export class UI {
         this.app.innerHTML = "";
         const mainContent = mainContentElement();
         const sidebarItems = this.config.sidebarItems;
-        const sidebar = sideBarElement({
+        const sidebar = SidebarElement({
             sidebarItems,
             onClick: async (path) => {
                 const musicPath = await invoke("parse_env_path", { path });
@@ -95,7 +99,73 @@ export class UI {
 
     }
     addEvents() {
-        this.app.addEventListener("contextmenu", event => event.preventDefault())
+        const folderContextMenu = ({ item, element }) => [
+            {
+                label: "Pin to sidebar",
+                type: CONTEXT_ITEM_TYPES.button,
+                onClick: () => console.log("pin to sidebar", element),
+            },
+            {
+                label: "Delete",
+                type: CONTEXT_ITEM_TYPES.button,
+                onClick: async () => await deletePath({
+                    path: element.dataset.path,
+                    onDeleted: () => element?.remove()
+                }),
+            }
+        ];
+        const audioContextMenu = ({ item, element }) => [
+            {
+                label: "Edit Metadata",
+                type: CONTEXT_ITEM_TYPES.button,
+                onClick: () => this.editMetaData({ path: element.dataset.path }),
+            },
+            {
+                label: "Delete",
+                type: CONTEXT_ITEM_TYPES.button,
+                onClick: async () => await deletePath({
+                    path: element.dataset.path,
+                    onDeleted: () => element?.remove()
+                }),
+            }
+        ];
+        const fileContextMenu = ({ item, element }) => [
+            {
+                label: "Delete",
+                type: CONTEXT_ITEM_TYPES.button,
+                onClick: async () => await deletePath({
+                    path: element.dataset.path,
+                    onDeleted: () => element?.remove()
+                }),
+            }
+        ];
+
+        this.app.addEventListener("contextmenu", event => {
+            event.preventDefault();
+            const listItem = event.target.closest(".folder__list-item");
+            if (listItem) {
+                this.clearSelection();
+                let menu;
+                this.addSelection({ element: listItem });
+                if (listItem.dataset.type === "folder") {
+                    menu = ContextMenu(folderContextMenu({ element: listItem }));
+                }
+                else if (listItem.dataset.type === "file") {
+                    if (isAudio({ path: listItem.dataset.path })) {
+                        console.log(listItem)
+                        menu = ContextMenu(audioContextMenu({ element: listItem }))
+                    }
+                    else {
+                        menu = ContextMenu(fileContextMenu({ element: listItem }));
+                    }
+                }
+                this.app.append(menu);
+                const position = { X: event.x, Y: event.y };
+                setPosition({ element: menu, position, event });
+
+                menu.addEventListener("click", () => this.clearSelection());
+            }
+        })
         this.app.addEventListener("click", () => removeContextMenus());
         const $ = (selector) => this.app.querySelector(selector);
 

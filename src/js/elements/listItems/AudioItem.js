@@ -42,33 +42,8 @@ export const AudioElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
         console.log(isAudio(item), item);
         ui.startPlayer(item);
     });
-    element.addEventListener("contextmenu", async (event) => {
-        event.preventDefault();
-        ui.clearSelection();
-        ui.addSelection({ element, file: item });
-        const menu = ContextMenu(contextMenu(item, element));
-        ui.app.append(menu);
-        const rect = event.currentTarget.getBoundingClientRect();
-        const position = { X: event.x, Y: event.y };
-        setPosition({ element: menu, position, event });
 
-        menu.addEventListener("click", () => ui.clearSelection());
-    });
     item.element = element;
     return element;
 }
-const contextMenu = (item, element) => [
-    {
-        label: "Edit Metadata",
-        type: CONTEXT_ITEM_TYPES.button,
-        onClick: () => ui.editMetaData({ file: item }),
-    },
-    {
-        label: "Delete",
-        type: CONTEXT_ITEM_TYPES.button,
-        onClick: async () => await deletePath({
-            path: item.path,
-            onDeleted: () => element?.remove()
-        }),
-    }
-];
+
