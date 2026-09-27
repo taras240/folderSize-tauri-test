@@ -16,6 +16,7 @@
     "store:allow-keys",
     "store:default",
     "core:window:allow-set-effects",
+    "core:window:allow-set-theme",
     "core:window:allow-minimize",
     "core:window:allow-maximize",
     "core:window:allow-close",

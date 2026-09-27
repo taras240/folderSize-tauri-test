@@ -8,7 +8,7 @@ import { getMetaData } from "./js/functions/metaData/metaData.js";
 import { headerElement } from "./js/elements/header.js";
 import { mainList } from "./js/elements/list.js";
 import { itemBadge, listElement } from "./js/elements/listItems.js"
-import { SidebarElement } from "./js/elements/sideBar.js";
+import { SidebarElement, updateSidebar } from "./js/elements/sideBar.js";
 import { appWindow } from "./main.js";
 
 import { invoke, convertFileSrc } from '@tauri-apps/api/core';
@@ -71,11 +71,7 @@ export class UI {
         const mainContent = mainContentElement();
         const sidebarItems = this.config.sidebarItems;
         const sidebar = SidebarElement({
-            sidebarItems,
-            onClick: async (path) => {
-                const musicPath = await invoke("parse_env_path", { path });
-                this.goto(musicPath);
-            }
+            sidebarItems
         })
 
         mainContent.append(sidebar, mainList());
@@ -98,12 +94,45 @@ export class UI {
         this.audio = this.app.querySelector("#audio-player");
 
     }
+    pinToSidebar({ paths = [] }) {
+        const pathItems = paths.map(path => ({
+            path,
+            label: /[^\\\/]+$/.exec(path)?.[0],
+            displayOrder: Infinity,
+        }));
+
+        const pinedFolders = [
+            ...new Map(
+                [...this.config.sidebarItems.folders, ...pathItems]
+                    .map(item => [item.path, item])
+            ).values()]
+            .sort((a, b) => a.displayOrder - b.displayOrder)
+            .map((item, index) => ({ ...item, displayOrder: index }));
+        this.config.sidebarItems.folders = pinedFolders;
+        updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems });
+        saveSettingProperty({ configData: this.config });
+    }
+    unpinFromSidebar({ paths = [] }) {
+        const pinedFolders = [...new Set(this.config.sidebarItems.folders)]
+            .filter(item => !paths.includes(item.path))
+            .sort((a, b) => a.displayOrder - b.displayOrder)
+            .map((item, index) => ({ ...item, displayOrder: index }));
+
+        this.config.sidebarItems.folders = pinedFolders;
+
+        updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems });
+        saveSettingProperty({ configData: this.config });
+    }
     addEvents() {
         const folderContextMenu = ({ item, element }) => [
             {
                 label: "Pin to sidebar",
                 type: CONTEXT_ITEM_TYPES.button,
-                onClick: () => console.log("pin to sidebar", element),
+                onClick: () => {
+                    const path = element.dataset.path;
+                    if (!path) return;
+                    this.pinToSidebar({ paths: [path] })
+                }
             },
             {
                 label: "Delete",
@@ -139,13 +168,31 @@ export class UI {
                 }),
             }
         ];
+        const sidebarContextMenu = ({ event }) => [
+            {
+                label: "unPin from sidebar",
+                type: CONTEXT_ITEM_TYPES.button,
+                onClick: () => {
+                    const element = event.target.closest(".sidebar-element.sidebar-path");
+                    const path = element.dataset.path;
+                    if (!path) return;
+                    this.unpinFromSidebar({ paths: [path] })
 
+                }
+            },
+            {
+                label: "Rename",
+                type: CONTEXT_ITEM_TYPES.button,
+                onClick: async () => { }
+            }
+        ]
         this.app.addEventListener("contextmenu", event => {
             event.preventDefault();
+            this.clearSelection();
+            let menu;
+
             const listItem = event.target.closest(".folder__list-item");
             if (listItem) {
-                this.clearSelection();
-                let menu;
                 this.addSelection({ element: listItem });
                 if (listItem.dataset.type === "folder") {
                     menu = ContextMenu(folderContextMenu({ element: listItem }));
@@ -159,14 +206,31 @@ export class UI {
                         menu = ContextMenu(fileContextMenu({ element: listItem }));
                     }
                 }
-                this.app.append(menu);
-                const position = { X: event.x, Y: event.y };
-                setPosition({ element: menu, position, event });
-
-                menu.addEventListener("click", () => this.clearSelection());
             }
+            else if (event.target.closest(".sidebar")) {
+                const pathItem = event.target.closest(".sidebar-path");
+                if (pathItem) {
+                    menu = ContextMenu(sidebarContextMenu({ event }))
+                }
+            }
+            if (!menu) return;
+            this.app.append(menu);
+            const position = { X: event.x, Y: event.y };
+            setPosition({ element: menu, position, event });
+
+            menu.addEventListener("click", () => this.clearSelection());
         })
-        this.app.addEventListener("click", () => removeContextMenus());
+        this.app.addEventListener("click", async (event) => {
+            removeContextMenus();
+            if (event.target.closest(".sidebar")) {
+                const targetSidebarItem = event.target.closest(".sidebar-path");
+                if (targetSidebarItem) {
+                    const path = targetSidebarItem.dataset.path;
+                    const normalizedPath = await invoke("parse_env_path", { path });
+                    this.goto(normalizedPath);
+                }
+            }
+        });
         const $ = (selector) => this.app.querySelector(selector);
 
         $("#close-window-button")?.addEventListener("click", async () => await appWindow.close());

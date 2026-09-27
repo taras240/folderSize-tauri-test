@@ -128,7 +128,7 @@ export class Player {
             this.toggleVolumeMode();
         })
         this.playerElements.volumeBar.addEventListener("mousemove", onMouseOverProgress);
-        this.playerElements.volumeBar.addEventListener("wheel", onMouseWheelVolume);
+        this.playerElements.container.addEventListener("wheel", onMouseWheelVolume);
 
         this.playerElements.volumeBar.addEventListener("mousedown", (event) => {
             const seekElement = event.currentTarget;

@@ -4,9 +4,10 @@ import { getCurrentWindow, Window } from '@tauri-apps/api/window';
 export const appWindow = getCurrentWindow();
 
 await appWindow.setEffects({
-    effects: ['mica'],//'acrylic'
+    effects: ['mica'],//'acrylic','mica'
     state: 'active'
 });
+await appWindow.setTheme('light');
 let originalSize = null;
 let isResizing = false;
 // invoke("youtube_audio_url", { videoUrl: "https://www.youtube.com/watch?v=_lvcoAKcvMQ" }).then(r => console.log(r));

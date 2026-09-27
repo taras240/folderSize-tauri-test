@@ -14,6 +14,7 @@ await appWindow.setEffects({
     state: 'active'
 });
 
+await appWindow.setTheme('light');
 webview.listen("load-widget", (event) => {
     const { type } = event.payload;
     switch (type) {

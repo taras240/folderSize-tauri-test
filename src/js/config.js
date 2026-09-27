@@ -16,10 +16,15 @@ async function initStore() {
     return { store, metaLibrary: metaStore };
 }
 
-export async function saveSettingProperty({ property, value }) {
+export async function saveSettingProperty({ property, value, configData }) {
     if (!store) await initStore();
     if (!config) config = await loadSettings();
-    Object.assign(config, { [property]: value });
+    if (configData) {
+        config = configData;
+    }
+    if (property) {
+        Object.assign(config, { [property]: value });
+    }
     saveSettings(config);
 }
 async function saveSettings(config) {
@@ -33,43 +38,46 @@ async function loadSettings() {
     if (!store) await initStore();
 
     config = await store.get('config') ?? {};
-    config.sidebarItems ??= [
-        {
-            label: "User",
-            path: "%USERPROFILE%",
-            displayOrder: 0,
-        },
-        {
-            label: "Downloads",
-            path: "%USERPROFILE%\\Downloads",
-            displayOrder: 1,
-        },
-        {
-            label: "Desktop",
-            path: "%USERPROFILE%\\Desktop",
-            displayOrder: 2,
-        },
-        {
-            label: "Music",
-            path: "%USERPROFILE%\\Music",
-            displayOrder: 3,
-        },
-        {
-            label: "Videos",
-            path: "%USERPROFILE%\\Videos",
-            displayOrder: 4,
-        },
-        {
-            label: "Pictures",
-            path: "%USERPROFILE%\\Pictures",
-            displayOrder: 5,
-        },
-        {
-            label: "Documents",
-            path: "%USERPROFILE%\\Documents",
-            displayOrder: 6,
-        },
-    ]
+    config.sidebarItems ??= {
+        folders: [
+            {
+                label: "User",
+                path: "%USERPROFILE%",
+                displayOrder: 0,
+            },
+            {
+                label: "Downloads",
+                path: "%USERPROFILE%\\Downloads",
+                displayOrder: 1,
+            },
+            {
+                label: "Desktop",
+                path: "%USERPROFILE%\\Desktop",
+                displayOrder: 2,
+            },
+            {
+                label: "Music",
+                path: "%USERPROFILE%\\Music",
+                displayOrder: 3,
+            },
+            {
+                label: "Videos",
+                path: "%USERPROFILE%\\Videos",
+                displayOrder: 4,
+            },
+            {
+                label: "Pictures",
+                path: "%USERPROFILE%\\Pictures",
+                displayOrder: 5,
+            },
+            {
+                label: "Documents",
+                path: "%USERPROFILE%\\Documents",
+                displayOrder: 6,
+            },
+        ],
+        playlists: []
+    }
     return config;
 }
 export async function getConfig() {

@@ -1,24 +1,17 @@
 import { fromHtml } from "../functions/html.js";
-
-export function SidebarElement({ sidebarItems = [], onClick }) {
+export function SidebarElement({ sidebarItems = {}, onClick, onRemove, onRename }) {
     const sidebar = fromHtml(`
             <aside#app-sidebar.sidebar>
                 <.sidebar-container/>
             </aside>
         `)
     updateSidebar({ sidebar, sidebarItems, onClick });
-    sidebar.addEventListener("click", (event) => {
-        const targetSidebarItem = event.target.closest(".sidebar-path");
-        if (targetSidebarItem) {
-            const path = targetSidebarItem.dataset.path;
-            onClick?.(path);
-        }
-    })
     return sidebar;
 }
-export function updateSidebar({ sidebar, sidebarItems = [], onClick }) {
+export function updateSidebar({ sidebar, sidebarItems = {} }) {
+    console.log(sidebarItems)
     const sidebarPathList = sidebar.querySelector(`.sidebar-container`);
-    const pathElements = sidebarItems
+    const pathElements = sidebarItems.folders
         .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
         .map(pathItem => {
             const pathElement = fromHtml(`
