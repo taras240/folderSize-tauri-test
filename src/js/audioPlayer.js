@@ -159,8 +159,6 @@ export class Player {
     setElementsValues() {
         this.playerElements.container.classList.toggle("hidden", !this.getCurrentlyPlayed());
         this.playerElements.shuffleButton.classList.toggle("active", this.isShuffle);
-        this.setVolume();
-
     }
     async createPlaylist({ folderPath, filePath, filesList }) {
         folderPath ??= filePath?.replace(/[\\\/][^\/\\]+$/, "");

@@ -70,13 +70,15 @@ export class UI {
         this.config = await getConfig();
         this.listViewType = this.config?.listViewType || LIST_VIEW_TYPES.files;
         this.sortName = this.config?.sortName || SORT_NAMES.fileName;
+        this.sidebarView = this.config?.sidebarView || "folders";
     }
     generateUI() {
         this.app.innerHTML = "";
         const mainContent = mainContentElement();
         const sidebarItems = this.config.sidebarItems;
         const sidebar = SidebarElement({
-            sidebarItems
+            sidebarItems,
+            activeView: this.sidebarView ?? "folders"
         })
 
         mainContent.append(sidebar, mainList());
@@ -114,8 +116,8 @@ export class UI {
             .sort((a, b) => a.displayOrder - b.displayOrder)
             .map((item, index) => ({ ...item, displayOrder: index }));
         this.config.sidebarItems.folders = pinedFolders;
-        updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems });
-        saveSettingProperty({ configData: this.config });
+        updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems, activeView: this.sidebarView });
+        saveSettingProperty({ property: "sidebarItems", value: this.config.sidebarItems });
     }
     unpinFromSidebar({ paths = [] }) {
         const pinedFolders = [...new Set(this.config.sidebarItems.folders)]
@@ -125,8 +127,8 @@ export class UI {
 
         this.config.sidebarItems.folders = pinedFolders;
 
-        updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems });
-        saveSettingProperty({ configData: this.config });
+        updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems, activeView: this.sidebarView });
+        saveSettingProperty({ property: "sidebarItems", value: this.config.sidebarItems });
     }
     addEvents() {
         const folderContextMenu = ({ item, element }) => [
@@ -226,6 +228,17 @@ export class UI {
         })
         this.app.addEventListener("click", async (event) => {
             removeContextMenus();
+
+            const sidebarTab = event.target.closest(".sidebar-tab");
+            if (sidebarTab) {
+                const nextView = sidebarTab.dataset.sidebarTab;
+                if (!nextView || nextView === this.sidebarView) return;
+                this.sidebarView = nextView;
+                updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems, activeView: this.sidebarView });
+                saveSettingProperty({ property: "sidebarView", value: nextView });
+                return;
+            }
+
             if (event.target.closest(".sidebar")) {
                 const targetSidebarItem = event.target.closest(".sidebar-path");
                 if (targetSidebarItem) {

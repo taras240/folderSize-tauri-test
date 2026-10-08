@@ -228,11 +228,39 @@ input.header-control {
 .sidebar {
   height: 100%;
   width: 12rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-header {
+  display: flex;
+  flex-direction: row;
+  gap: 1em;
+  padding: 0 0.75em 0.4em;
+}
+
+.sidebar-tab {
+  display: grid;
+  place-items: end center;
+  border: 0;
+  border-radius: var(--control-border-radius);
+  background: transparent;
+  color: var(--font-color);
+  /* padding: 0.4rem 0.5rem; */
+  cursor: pointer;
+  opacity: 0.5;
+  transition: opacity 0.2s ease;
+}
+
+.sidebar-tab.is-active {
+  opacity: 1;
+  font-weight: bold;
+  font-size: 1.2em;
 }
 
 .sidebar-container {
   width: 100%;
-  height: 100%;
+  flex: 1;
   overflow: auto;
   display: flex;
   flex-direction: column;
