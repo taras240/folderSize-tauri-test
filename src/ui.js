@@ -29,6 +29,9 @@ import { SearchWindowElement } from "./js/elements/windows/searchWindow.js";
 import { openWidget } from "./js/functions/ui/openWidget.js";
 import { raBadgeHtml } from "./js/elements/listItems/components/badges.js";
 import { CONTEXT_ITEM_TYPES } from "./js/enums/contextMenuItemTypes.js";
+import { goto, openFolder, openWeb, showSize, updateSizeCache } from "./js/ui/navigation.js";
+import { showItems, showFiles, showVideos, showAudio, updateWithMeta, sortItems } from "./js/ui/renderers.js";
+import { registerMediaSessionHandlers, toggleSortContextMenu, toggleSwitchViewContextMenu } from "./js/ui/events.js";
 
 export class UI {
     listViewType = LIST_VIEW_TYPES.audio;
@@ -38,6 +41,8 @@ export class UI {
     curPath = GO_TO_DIRECTIONS.home;
     constructor() {
         this.app = document.getElementById("app");
+        this.appWindow = appWindow;
+        this.navigationRequestId = 0;
         this.startApp();
     }
     async startApp() {
@@ -199,7 +204,6 @@ export class UI {
                 }
                 else if (listItem.dataset.type === "file") {
                     if (isAudio({ path: listItem.dataset.path })) {
-                        console.log(listItem)
                         menu = ContextMenu(audioContextMenu({ element: listItem }))
                     }
                     else {
@@ -243,53 +247,17 @@ export class UI {
         $("#control-sort-list").addEventListener("click", event => this.toggleSortContextMenu(event));
         $("#control-switch-view").addEventListener("click", event => this.toggleSwitchViewContextMenu(event));
 
-        $("#control-sort-list").addEventListener("click", async () => {
-            // placeholder for future sort UI
-        });
-
         this.registerMediaSessionHandlers();
     }
 
     registerMediaSessionHandlers() {
-        navigator.mediaSession.setActionHandler('previoustrack', () => this.player.playPrevious());
-        navigator.mediaSession.setActionHandler('nexttrack', () => this.player.playNext());
-        navigator.mediaSession.setActionHandler('play', () => this.player.resume());
-        navigator.mediaSession.setActionHandler('stop', () => this.player.stop());
+        return registerMediaSessionHandlers(this);
     }
     toggleSortContextMenu(event) {
-        event.stopPropagation();
-        const contextMenu = ContextMenu(Object.keys(SORT_NAMES)
-            .map(sortName => ({
-                type: CONTEXT_ITEM_TYPES.radio,
-                name: "sort-list",
-                isChecked: this.sortName === sortName,
-                label: sortName,
-                onChange: () => this.sortList(sortName),
-            })
-            ));
-        this.app.append(contextMenu);
-        const rect = event.currentTarget.getBoundingClientRect();
-        const position = { X: rect.left + rect.width / 2, Y: rect.top + rect.height };
-        setPosition({ element: contextMenu, position, event });
+        return toggleSortContextMenu(this, event);
     }
     toggleSwitchViewContextMenu(event) {
-        event.stopPropagation();
-        const contextMenu = ContextMenu(
-            Object.values(LIST_VIEW_TYPES)
-                .map(type => {
-                    return {
-                        type: CONTEXT_ITEM_TYPES.radio,
-                        name: "view-type",
-                        isChecked: this.listViewType === type,
-                        label: type,
-                        onChange: () => this.switchListView(type),
-                    }
-                })
-        );
-        this.app.append(contextMenu);
-        const rect = event.currentTarget.getBoundingClientRect();
-        const position = { X: rect.left + rect.width / 2, Y: rect.top + rect.height };
-        setPosition({ element: contextMenu, position, event });
+        return toggleSwitchViewContextMenu(this, event);
     }
     switchListView(view) {
         this.listViewType = view;
@@ -302,67 +270,10 @@ export class UI {
         saveSettingProperty({ property: "sortName", value: sortName })
     }
     async goto(path, items = []) {
-        path = path?.replace(/[\\\/]+[\\\/]$/, "");
-        if (path == GO_TO_DIRECTIONS.web_search) {
-            this.openWeb(items);
-            // this.curPath = GO_TO_DIRECTIONS.web_search;
-            // this.pathHistory.push(this.curPath);
-        }
-        else if (path === this.curPath) {
-            await this.openFolder(path);
-        }
-        else if (path === GO_TO_DIRECTIONS.back) {
-            if (this.pathHistory.length === 0) return;
-            this.forwardHistory.push(this.curPath);
-            this.curPath = this.pathHistory.pop();
-
-            if (this.curPath === GO_TO_DIRECTIONS.home) {
-                await this.openFolder();
-            }
-            else {
-                await this.openFolder(this.curPath);
-            }
-        }
-        else if (path === GO_TO_DIRECTIONS.forward) {
-
-            if (this.forwardHistory.length === 0) return;
-            this.pathHistory.push(this.curPath);
-            this.curPath = this.forwardHistory.pop();
-
-            // this.pathHistory.push(this.curPath);
-            if (this.curPath === GO_TO_DIRECTIONS.home) {
-                await this.openFolder();
-            }
-            else {
-                await this.openFolder(this.curPath);
-            }
-
-
-        }
-        else if (path === GO_TO_DIRECTIONS.home) {
-            this.pathHistory.push(this.curPath);
-            this.forwardHistory = [];
-            await this.openFolder();
-            this.curPath = path;
-
-
-        }
-        else {
-
-            this.pathHistory.push(this.curPath);
-            this.forwardHistory = [];
-            await this.openFolder(path);
-            this.curPath = path;
-        }
-
+        return goto(this, path, items);
     }
     async showSize(path) {
-        path ??= this.curPath;
-        doSizeCache({
-            path,
-            onUpdate: ({ statusState, message }) => this.updateStatus({ statusState, message }),
-            onFinish: (cache) => this.updateSizeCache(cache)
-        })
+        return showSize(this, path);
     }
     toggleLoadingScreen({ show = true, message = "Loading", cancelCallback }) {
         this.app.querySelectorAll(".loading-screen").forEach(s => s.remove());
@@ -377,53 +288,26 @@ export class UI {
     }
 
     async openFolder(path, isFullFolder = false) {
-        path ??= GO_TO_DIRECTIONS.home;
-        this.path.value = path;
-        appWindow.setTitle(`[ ${path} ]`);
-        let items = [];
-        console.log({ isFullFolder })
-        this.toggleLoadingScreen({ show: isFullFolder });
-        if (path === GO_TO_DIRECTIONS.home) {
-            items = await getDrives();
-        }
-        else {
-            items = await getFolderItems(path, this.sizeCache, isFullFolder);
-        }
-        items = this.sortItems(items);
-        this.items = items;
-        this.toggleLoadingScreen({ show: false });
+        return openFolder(this, path, isFullFolder);
 
-        this.showItems(items);
     }
     openWeb(items) {
-        path ??= GO_TO_DIRECTIONS.web_search;
-        this.path.value = "WEB SEARCH";
-        appWindow.setTitle('WEB SEARCH');
-        this.showItems(items);
+        return openWeb(this, items);
     }
     showItems(items) {
-        this.list.innerHTML = "";
-        switch (this.listViewType) {
-            case (LIST_VIEW_TYPES.files):
-                this._showFiles(items);
-                break;
-            case (LIST_VIEW_TYPES.video):
-                this._showVideos(items);
-                break;
-            case (LIST_VIEW_TYPES.audio):
-                this._showAudio(items);
-                break;
-            default:
-                break;
-        }
+        return showItems(this, items);
     }
     async search(query) {
+        const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const regex = new RegExp(
+            `(${escapedQuery})|${escapedQuery.split(" ").join(".*")}`,
+            "i"
+        );
+
         const searchItems = this.items.filter(item => {
-            const regex = new RegExp(`(${query})|${query.split(" ").join(".*")}`, "i");
-            // console.log(item.name, regex, regex.test(item.name));
             const meta = Object.values(item.meta ?? {}).join(" ");
-            return regex.test(item.name) || regex.test(meta);
-        })
+            return regex.test(item.name ?? "") || regex.test(meta);
+        });
         this.showItems(searchItems);
         // this.toggleLoadingScreen({ show: true });
         // this.listContainer.querySelectorAll(".modal").forEach(m => m.remove());
@@ -435,12 +319,28 @@ export class UI {
 
     }
     _showFiles(items) {
-        items.forEach((item) => {
+        const fragment = document.createDocumentFragment();
+        const activePath = this.activeFile?.path;
+
+        for (const item of items) {
             const itemElement = listElement(item, LIST_VIEW_TYPES.files);
-            if (item.path === this.activeFile?.path) itemElement?.classList.add("played");
-            itemElement && this.list.append(itemElement);
-            if (item.is_dir || item.is_drive) itemElement?.addEventListener("click", () => this.goto(item.path));
-        });
+
+            if (!itemElement) continue;
+
+            if (item.path === activePath) {
+                itemElement.classList.add("played");
+            }
+
+            if (item.is_dir || item.is_drive) {
+                itemElement.addEventListener("click", () => {
+                    this.goto(item.path);
+                });
+            }
+
+            fragment.append(itemElement);
+        }
+
+        this.list.append(fragment);
     }
 
     _showVideos(items) {
@@ -524,63 +424,61 @@ export class UI {
     }
 
     async _showAudio(items) {
-        items = items.filter(item => isAudio(item) || item.is_dir || item.is_drive || item.url);
+        const activePath = this.activeFile?.path;
         const toMetaUpdateArray = [];
-        // this.items = items;
+        const fragment = document.createDocumentFragment();
+
         for (const item of items) {
-            const itemElement = listElement(item, this.listViewType);
-            if (item.path === this.activeFile?.path) itemElement?.classList.add("played");
-            if (isAudio(item)) {
-                toMetaUpdateArray.push({ item, itemElement })
+            if (
+                !isAudio(item) &&
+                !item.is_dir &&
+                !item.is_drive &&
+                !item.url
+            ) {
+                continue;
             }
-            itemElement && this.list.append(itemElement);
-            if (item.is_dir || item.is_drive) itemElement?.addEventListener("click", () => this.goto(item.path));
+
+            const itemElement = listElement(item, this.listViewType);
+
+            if (!itemElement) continue;
+
+            if (item.path === activePath) {
+                itemElement.classList.add("played");
+            }
+
+            if (isAudio(item)) {
+                toMetaUpdateArray.push({
+                    item,
+                    itemElement
+                });
+            }
+
+            fragment.append(itemElement);
+
+            if (item.is_dir || item.is_drive) {
+                itemElement.addEventListener("click", () => {
+                    this.goto(item.path);
+                });
+            }
         }
+
+        this.list.append(fragment);
+
+        // metadata завантажуються вже після відображення списку
         for (const audioItem of toMetaUpdateArray) {
             await this.updateWithMeta(audioItem);
         }
     }
 
     async updateWithMeta({ item, itemElement }) {
-        if (!item || item.type === LIST_ITEM_TYPES.URL) return;
-        itemElement ??= this.app.querySelector(`li[data-path="${CSS.escape(item.path)}"]`);
-        if (!itemElement) return;
-        // const element = this.app.querySelector()
-        const { path, name, normalizedName, normalizedSize, modifiedDate } = item;
-        const meta = await getMetaData(item, { isAudio: true });
-        item.meta = meta;
-        const { artist, title, duration, album, year, bitrate } = meta;
-        const normalizedDuration = formatSongDuration(duration);
-        const titleElement = itemElement?.querySelector(".list-item__title");
-
-        if (titleElement) {
-            const songName = artist && title ? `${artist} - ${title}` : `❓ ${normalizedName}`;
-            titleElement.innerText = `${songName}`;
-            const classList = ["audio-badge"];
-            itemElement.querySelectorAll(".audio-badge").forEach(b => b.remove());
-            meta.duration && itemElement.append(
-                itemBadge({ text: normalizedDuration, classList }),
-                itemBadge({ text: bitrate + "kbps", classList }),
-
-            )
-            itemElement.append(
-                itemBadge({ text: normalizedSize, classList }),
-                itemBadge({ text: modifiedDate, classList }),
-            )
-            titleElement.title = name;
-        }
-        // console.log(meta);
+        return updateWithMeta(this, { item, itemElement });
 
     }
     sortItems(items) {
-        if (this.sortName === SORT_NAMES.shuffle) {
-            return shuffle(items);
-        }
-        return items.sort((a, b) => sortBy[this.sortName || SORT_NAMES.size](a, b)).sort((a, b) => sortBy.isDir(a, b));
+        return sortItems(this, items);
     }
     updateSizeCache(cache) {
-        this.sizeCache = Object.assign(this.sizeCache, cache);
-        this.openFolder(this.curPath);
+        return updateSizeCache(this, cache);
     }
     updateStatus({ statusState = STATUS_STATES.ok, message }) {
         const hideWithDelay = (delay) => {
