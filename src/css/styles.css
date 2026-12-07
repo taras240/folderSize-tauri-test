@@ -230,6 +230,20 @@ input.header-control {
   width: 12rem;
   display: flex;
   flex-direction: column;
+  transition: width 150ms ease, opacity 150ms ease;
+  overflow: hidden;
+}
+
+.sidebar.is-collapsed {
+  width: 0;
+  min-width: 0;
+  opacity: 0;
+  border-right: none;
+}
+
+.sidebar.is-collapsed .sidebar-header,
+.sidebar.is-collapsed .sidebar-container {
+  display: none;
 }
 
 .sidebar-header {

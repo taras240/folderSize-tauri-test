@@ -44,6 +44,12 @@ const buttonsHtml = {
         classList: ["control-button", "folder-list-button", ...classList],
         iconHtml: iconsHtml.folderList
     }),
+    toggleSidebar: ({ id, classList = [] }) => iconButton({
+        id,
+        classList: ["header-control", "control-button", "sidebar-toggle-button", ...classList],
+        iconHtml: iconsHtml.sidebar,
+        // title: "Sidebar"
+    }),
     sort: ({ id, classList = [] }) => iconButton({
         id,
         classList: ["header-control", "control-button", "sort-list-button", ...classList],
@@ -62,6 +68,7 @@ export const controlButtons = {
 
     videoLibrary: ({ id }) => fromHtml(buttonsHtml.videoLibrary({ id })),
     folderList: ({ id, classList }) => fromHtml(buttonsHtml.folderList({ id, classList })),
+    toggleSidebar: ({ id, classList }) => fromHtml(buttonsHtml.toggleSidebar({ id, classList })),
     sort: ({ id, classList }) => fromHtml(buttonsHtml.sort({ id, classList })),
 }
 const buttonTextHtml = (text) => text ? `

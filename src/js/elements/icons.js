@@ -7,6 +7,7 @@ export const iconsHtml = {
     forward: iconTemplate("forward"),
     home: iconTemplate("home"),
     refresh: iconTemplate("refresh"),
+    sidebar: iconTemplate("sidebar"),
 
     folderInfo: iconTemplate("folder_info"),
     videoLibrary: iconTemplate("video_library"),

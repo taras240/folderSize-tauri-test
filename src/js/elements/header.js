@@ -36,6 +36,7 @@ const headerControls = () => {
             <div class="list-item__space"></div>
         `)
     controls.append(
+        controlButtons.toggleSidebar({ id: "control-toggle-sidebar" }),
         backButton,
         controlButtons.forward({ id: "control-forvard" }),
         controlButtons.home({ id: "control-home" }),

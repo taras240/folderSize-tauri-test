@@ -130,6 +130,17 @@ export class UI {
         updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems, activeView: this.sidebarView });
         saveSettingProperty({ property: "sidebarItems", value: this.config.sidebarItems });
     }
+    toggleSidebar() {
+        const sidebar = this.sidebar || this.app.querySelector("#app-sidebar");
+        if (!sidebar) return;
+
+        const isCollapsed = sidebar.classList.toggle("is-collapsed");
+        this.app.classList.toggle("sidebar-collapsed", isCollapsed);
+
+        const toggleButton = this.app.querySelector("#control-toggle-sidebar");
+        toggleButton?.classList.toggle("is-active", isCollapsed);
+        toggleButton?.setAttribute("aria-pressed", String(isCollapsed));
+    }
     addEvents() {
         const folderContextMenu = ({ item, element }) => [
             {
@@ -255,6 +266,7 @@ export class UI {
         $("#control-forvard").addEventListener("click", () => this.goto(GO_TO_DIRECTIONS.forward));
         $("#control-home").addEventListener("click", () => this.goto(GO_TO_DIRECTIONS.home));
         $("#control-refresh").addEventListener("click", () => this.openFolder(this.curPath));
+        $("#control-toggle-sidebar").addEventListener("click", () => this.toggleSidebar());
         $("#control-show-size").addEventListener("click", () => this.showSize());
         $("#control-show-all-files").addEventListener("click", () => this.openFolder(this.curPath, true));
         $("#control-sort-list").addEventListener("click", event => this.toggleSortContextMenu(event));

@@ -33,6 +33,11 @@
     mask-image: url(../assets/icons/refresh.svg);
 }
 
+.sidebar-icon {
+    mask-image: url(../assets/icons/sidebar.svg);
+    transform: scale(-1.1);
+}
+
 .folder_info-icon {
     mask-image: url(../assets/icons/folder_info.svg);
 }
