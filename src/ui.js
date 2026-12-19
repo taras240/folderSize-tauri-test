@@ -46,7 +46,7 @@ export class UI {
         this.app = document.getElementById("app");
         this.appWindow = appWindow;
         this.navigationRequestId = 0;
-        this.startApp();
+        this.ready = this.startApp();
     }
     async startApp() {
         await this.initConfig();
@@ -942,6 +942,41 @@ export class UI {
         return openFolder(this, path, isFullFolder);
 
     }
+    async openAssociatedAudio(path) {
+        await this.ready;
+        if (!path) return;
+
+        try {
+            await this.appWindow.show();
+            await this.appWindow.setFocus();
+
+            const normalizedPath = path
+                .replace(/^\\\\\?\\UNC\\/i, "\\\\")
+                .replace(/^\\\\\?\\/, "")
+                .replace(/[\\\/]+$/, "");
+            const separatorIndex = Math.max(
+                normalizedPath.lastIndexOf("\\"),
+                normalizedPath.lastIndexOf("/")
+            );
+            const folderPath = normalizedPath.slice(0, separatorIndex + 1);
+            await this.openFolder(folderPath);
+
+            const file = await invoke("get_file_details", { path: normalizedPath });
+            file.type = LIST_ITEM_TYPES.FILE;
+            file.fileType = file.name.split(".").pop();
+            const folderItems = this.items ?? [];
+            const fileIsListed = folderItems.some(
+                item => item.path?.toLowerCase() === file.path.toLowerCase()
+            );
+            const playlistItems = fileIsListed ? folderItems : [...folderItems, file];
+            await this.startPlayer(file, playlistItems);
+        } catch (error) {
+            this.updateStatus({
+                statusState: STATUS_STATES.error,
+                message: error?.message ?? String(error),
+            });
+        }
+    }
     openWeb(items) {
         return openWeb(this, items);
     }
@@ -1156,13 +1191,13 @@ export class UI {
                 break;
         }
     }
-    async startPlayer(item) {
+    async startPlayer(item, items = this.items) {
         if (item.type === LIST_ITEM_TYPES.URL) {
-            this.player.openUrl(item, this.items);
+            await this.player.openUrl(item, items);
         }
         else {
 
-            this.player.openFile(item, this.items);
+            await this.player.openFile(item, items);
         }
 
     }

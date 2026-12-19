@@ -40,6 +40,8 @@ export class Player {
         const $ = (selector) => playerContainer.querySelector(selector);
 
         this.audio = document.querySelector("#audio-player");
+        this.audio.crossOrigin = "anonymous";
+        this.spectrumCanvas = document.querySelector(".spectrum-analyzer");
 
         const playerContainer = document.querySelector(".audio__container");
 
@@ -58,6 +60,139 @@ export class Player {
             currentListButton: $("#audio__current-list"),
             shuffleButton: $("#audio__shuffle-button"),
         };
+        this.initSpectrumAnalyzer();
+    }
+    initSpectrumAnalyzer() {
+        if (!this.spectrumCanvas) return;
+
+        this.spectrumContext = this.spectrumCanvas.getContext("2d");
+        this.spectrumData = null;
+        this.spectrumAnimationFrame = null;
+
+        const resize = () => {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            this.spectrumCanvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
+            this.spectrumCanvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
+            this.spectrumCanvas.style.width = `${window.innerWidth}px`;
+            this.spectrumCanvas.style.height = `${window.innerHeight}px`;
+            this.spectrumContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+
+        resize();
+        window.addEventListener("resize", resize);
+        this.drawSpectrum();
+    }
+    ensureSpectrumAudioGraph() {
+        if (this.spectrumSource) {
+            if (this.audioContext?.state === "suspended") {
+                this.audioContext.resume().catch(() => { });
+            }
+            return;
+        }
+
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return;
+
+        try {
+            this.audioContext = new AudioContext();
+            this.spectrumAnalyser = this.audioContext.createAnalyser();
+            this.spectrumAnalyser.fftSize = 4096;
+            this.spectrumAnalyser.smoothingTimeConstant = 0.68;
+            this.spectrumData = new Uint8Array(this.spectrumAnalyser.frequencyBinCount);
+            this.spectrumSource = this.audioContext.createMediaElementSource(this.audio);
+            this.spectrumSource.connect(this.spectrumAnalyser);
+            this.spectrumAnalyser.connect(this.audioContext.destination);
+        } catch (error) {
+            console.warn("Spectrum analyzer audio graph could not be created:", error);
+        }
+    }
+    drawSpectrum() {
+        if (!this.spectrumCanvas || !this.spectrumContext) return;
+
+        const context = this.spectrumContext;
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        const now = performance.now();
+        const deltaSeconds = this.spectrumLastFrameTime
+            ? Math.min((now - this.spectrumLastFrameTime) / 1000, 0.1)
+            : 1 / 60;
+        this.spectrumLastFrameTime = now;
+        context.clearRect(0, 0, width, height);
+
+        if (this.spectrumAnalyser && this.spectrumData && this.isPlayed && !this.audio.paused) {
+            this.spectrumAnalyser.getByteFrequencyData(this.spectrumData);
+
+            const accent = getComputedStyle(document.documentElement)
+                .getPropertyValue("--accent-color")
+                .trim() || "rgb(15, 108, 189)";
+            const barCount = Math.max(24, Math.min(72, Math.floor(width / 18)));
+            const visibleBarCount = Math.max(24, barCount - 6);
+            const baseline = height;
+            const maxHeight = height * 0.28;
+            const minFrequency = 50;
+            const maxFrequency = Math.min(14000, this.audioContext.sampleRate / 2);
+            const frequencyRange = maxFrequency / minFrequency;
+            const binFrequency = this.audioContext.sampleRate / this.spectrumAnalyser.fftSize;
+            const waveHeights = [];
+            if (this.spectrumLevels?.length !== visibleBarCount) {
+                this.spectrumLevels = new Float32Array(visibleBarCount);
+            }
+
+            context.save();
+            context.globalAlpha = 0.09;
+            context.fillStyle = accent;
+
+            for (let index = 0; index < visibleBarCount; index++) {
+                const bandStart = minFrequency * Math.pow(frequencyRange, index / visibleBarCount);
+                const bandEnd = minFrequency * Math.pow(frequencyRange, (index + 1) / visibleBarCount);
+                const firstBin = Math.min(this.spectrumData.length - 1, Math.floor(bandStart / binFrequency));
+                const lastBin = Math.min(
+                    this.spectrumData.length,
+                    Math.max(firstBin + 1, Math.ceil(bandEnd / binFrequency))
+                );
+                let bandTotal = 0;
+                for (let bin = firstBin; bin < lastBin; bin++) {
+                    bandTotal += this.spectrumData[bin];
+                }
+
+                const bandAverage = bandTotal / (lastBin - firstBin);
+                const frequencyBalance = 0.62 + (index / (visibleBarCount - 1)) * 0.9;
+                const level = Math.min(1, Math.pow(bandAverage / 255, 0.72) * frequencyBalance);
+                const targetHeight = Math.max(2, level * maxHeight);
+                const barHeight = Math.max(targetHeight, this.spectrumLevels[index] - 120 * deltaSeconds);
+                this.spectrumLevels[index] = barHeight;
+                waveHeights.push(barHeight);
+            }
+
+            const step = width / visibleBarCount;
+            context.beginPath();
+            context.moveTo(0, baseline - waveHeights[0]);
+            context.lineTo(step / 2, baseline - waveHeights[0]);
+            for (let index = 1; index < visibleBarCount; index++) {
+                const previousX = (index - 0.5) * step;
+                const currentX = (index + 0.5) * step;
+                const previousHeight = waveHeights[index - 1];
+                const currentHeight = waveHeights[index];
+                context.quadraticCurveTo(
+                    previousX,
+                    baseline - previousHeight,
+                    (previousX + currentX) / 2,
+                    baseline - (previousHeight + currentHeight) / 2
+                );
+            }
+            context.lineTo(
+                (visibleBarCount - 0.5) * step,
+                baseline - waveHeights[visibleBarCount - 1]
+            );
+            context.lineTo(width, baseline - waveHeights[visibleBarCount - 1]);
+            context.lineTo(width, baseline);
+            context.lineTo(0, baseline);
+            context.closePath();
+            context.fill();
+            context.restore();
+        }
+
+        this.spectrumAnimationFrame = requestAnimationFrame(() => this.drawSpectrum());
     }
     addEvents() {
         const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -282,6 +417,7 @@ export class Player {
     }
     resume() {
         const file = this.getCurrentlyPlayed();
+        this.ensureSpectrumAudioGraph();
         this.audio.play();
         this.isPlayed = true;
         ui.addActiveFile(file);
@@ -290,6 +426,7 @@ export class Player {
     async play(file) {
 
         file ??= this.getCurrentlyPlayed();
+        this.ensureSpectrumAudioGraph();
         const { name, size, modified, readonly, hidden, path, url, fileType } = file;
         this.stop();
         this.playlistIndex = this.playlist.findIndex(file => file.path === path);

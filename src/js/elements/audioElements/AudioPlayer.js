@@ -16,7 +16,8 @@ const ControlsContainerElement = () => fromHtml(`<div class="audio__controls"></
 
 const ContentContainerElement = () => fromHtml(`<div class="audio__main-content"></div>`);
 
-const AudioElement = () => fromHtml(`<audio id="audio-player" />`);
+const AudioElement = () => fromHtml(`<audio id="audio-player" crossorigin="anonymous" />`);
+const SpectrumAnalyzerElement = () => fromHtml(`<canvas class="spectrum-analyzer" aria-hidden="true"></canvas>`);
 
 export function AudioPlayerElement() {
     const audioContainer = AudioContainerElement();
@@ -41,6 +42,7 @@ export function AudioPlayerElement() {
     )
 
     audioContainer.append(
+        SpectrumAnalyzerElement(),
         AudioElement(),
         audioControlsLeft,
         mainContent,

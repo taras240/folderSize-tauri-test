@@ -88,6 +88,11 @@ body {
   width: 100%;
 }
 
+.app > * {
+  position: relative;
+  z-index: 1;
+}
+
 .app-header {
   display: flex;
   flex-direction: row;

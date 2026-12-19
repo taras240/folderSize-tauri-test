@@ -7,6 +7,7 @@
 }
 
 .context-menu__container {
+    position: absolute !important;
     padding: 0.25rem;
     background-color: var(--main-color);
     color: var(--font-color);

@@ -8,11 +8,18 @@ use modules::yt::*;
 use std::collections::HashMap;
 use std::{
     env, fs,
+    ffi::OsStr,
     io::Write,
     path::{Path, PathBuf},
+    sync::{Mutex, OnceLock},
     time::UNIX_EPOCH,
 };
-use tauri::Manager;
+use tauri::{Emitter, Manager};
+#[cfg(target_os = "windows")]
+use winreg::{
+    enums::HKEY_CURRENT_USER,
+    RegKey,
+};
 use trash::delete;
 
 use windows::{
@@ -24,6 +31,7 @@ use windows::{
         },
         UI::Shell::{
             FileOperation, IFileOperation, IShellItem, SHCreateItemFromParsingName,
+            SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
             FOFX_SHOWELEVATIONPROMPT, FOF_ALLOWUNDO, FOF_WANTNUKEWARNING,
         },
     },
@@ -649,8 +657,137 @@ fn hash_file(path: &str) -> Result<String, String> {
     let hash = hasher.finalize().to_hex();
     Ok(hash[..32].to_string())
 }
+
+static PENDING_AUDIO_PATHS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+
+fn find_audio_argument<I, T>(args: I) -> Option<String>
+where
+    I: IntoIterator<Item = T>,
+    T: AsRef<OsStr>,
+{
+    for arg in args {
+        let path = PathBuf::from(arg.as_ref());
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or_default()
+            .to_lowercase();
+        if matches!(
+            extension.as_str(),
+            "mp3" | "flac" | "m4a" | "wav" | "ogg" | "opus" | "aac" | "wma"
+        ) {
+            if let Ok(path) = fs::canonicalize(path) {
+                if path.is_file() {
+                    let path = path.to_string_lossy();
+                    let path = path.strip_prefix(r"\\?\").map_or_else(
+                        || path.to_string(),
+                        |path| {
+                            path.strip_prefix("UNC\\").map_or_else(
+                                || path.to_string(),
+                                |unc_path| format!(r"\\{}", unc_path),
+                            )
+                        },
+                    );
+                    return Some(path);
+                }
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
+fn take_pending_audio_paths() -> Result<Vec<String>, String> {
+    PENDING_AUDIO_PATHS
+        .get_or_init(|| Mutex::new(Vec::new()))
+        .lock()
+        .map(|mut paths| std::mem::take(&mut *paths))
+        .map_err(|error| error.to_string())
+}
+
+fn queue_audio_path(path: String) {
+    let paths = PENDING_AUDIO_PATHS.get_or_init(|| Mutex::new(Vec::new()));
+    if let Ok(mut pending_paths) = paths.lock() {
+        pending_paths.push(path);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn register_portable_audio_associations() -> Result<(), String> {
+    const PROGRAM_ID: &str = "TestApp.Audio";
+    const EXTENSIONS: [&str; 8] =
+        ["mp3", "flac", "m4a", "wav", "ogg", "opus", "aac", "wma"];
+
+    let exe = env::current_exe().map_err(|error| error.to_string())?;
+    let exe = fs::canonicalize(exe).map_err(|error| error.to_string())?;
+    let exe = exe.to_string_lossy();
+    let exe = exe.strip_prefix(r"\\?\").map_or_else(
+        || exe.to_string(),
+        |path| {
+            path.strip_prefix("UNC\\")
+                .map_or_else(|| path.to_string(), |unc_path| format!(r"\\{}", unc_path))
+        },
+    );
+    let command = format!("\"{}\" \"%1\"", exe);
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let (classes, _) = hkcu.create_subkey(r"Software\Classes")
+        .map_err(|error| error.to_string())?;
+    let (program, _) = classes.create_subkey(PROGRAM_ID)
+        .map_err(|error| error.to_string())?;
+    program.set_value("", &"Аудіофайл")
+        .map_err(|error| error.to_string())?;
+
+    let (icon, _) = classes.create_subkey(format!(r"{}\DefaultIcon", PROGRAM_ID))
+        .map_err(|error| error.to_string())?;
+    icon.set_value("", &format!("\"{}\",0", exe))
+        .map_err(|error| error.to_string())?;
+
+    let (open_command, _) = classes.create_subkey(format!(r"{}\shell\open\command", PROGRAM_ID))
+        .map_err(|error| error.to_string())?;
+    open_command.set_value("", &command)
+        .map_err(|error| error.to_string())?;
+
+    for extension in EXTENSIONS {
+        let (extension_key, _) = classes.create_subkey(format!(".{}", extension))
+            .map_err(|error| error.to_string())?;
+        extension_key.set_value("", &PROGRAM_ID)
+            .map_err(|error| error.to_string())?;
+        let (open_with, _) = extension_key.create_subkey("OpenWithProgids")
+            .map_err(|error| error.to_string())?;
+        open_with.set_value(PROGRAM_ID, &"")
+            .map_err(|error| error.to_string())?;
+    }
+
+    unsafe {
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+    }
+
+    Ok(())
+}
+
 fn main() {
+    #[cfg(target_os = "windows")]
+    if let Err(error) = register_portable_audio_associations() {
+        eprintln!("Не вдалося зареєструвати асоціації аудіофайлів: {error}");
+    }
+
+    let startup_audio_path = find_audio_argument(env::args_os().skip(1));
+    if let Some(path) = startup_audio_path {
+        queue_audio_path(path);
+    }
+
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(path) = find_audio_argument(args.iter().skip(1).map(String::as_str)) {
+                queue_audio_path(path);
+                let _ = app.emit("open-audio-file", ());
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_store::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
@@ -678,7 +815,8 @@ fn main() {
             create_playlist,
             read_playlist,
             update_playlist_track,
-            reorder_playlist_tracks
+            reorder_playlist_tracks,
+            take_pending_audio_paths
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

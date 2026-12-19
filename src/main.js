@@ -1,13 +1,14 @@
 import { UI } from "./ui.js";
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, Window } from '@tauri-apps/api/window';
+import { listen } from '@tauri-apps/api/event';
 export const appWindow = getCurrentWindow();
 
 await appWindow.setEffects({
     effects: ['mica'],//'acrylic','mica'
     state: 'active'
 });
-await appWindow.setTheme('light');
+await appWindow.setTheme('dark');
 let originalSize = null;
 let isResizing = false;
 // invoke("youtube_audio_url", { videoUrl: "https://www.youtube.com/watch?v=_lvcoAKcvMQ" }).then(r => console.log(r));
@@ -55,6 +56,19 @@ const hideWebviewTitle = (appWindow) => {
 
 export const ui = new UI();
 window.ui = ui;
+
+await appWindow.show();
+await appWindow.setFocus();
+
+const openPendingAudioFiles = async () => {
+    const paths = await invoke("take_pending_audio_paths");
+    for (const path of paths) {
+        await ui.openAssociatedAudio(path);
+    }
+};
+
+await listen("open-audio-file", openPendingAudioFiles);
+await openPendingAudioFiles();
 // window.addEventListener("contextmenu", (e) => {
 //     e.preventDefault();
 //     invoke("open_context_menu", {
