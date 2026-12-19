@@ -2,6 +2,7 @@ import { ContextMenu, setPosition } from "../elements/contextMenu/contextMenu.js
 import { CONTEXT_ITEM_TYPES } from "../enums/contextMenuItemTypes.js";
 import { LIST_VIEW_TYPES } from "../enums/listViews.js";
 import { SORT_NAMES } from "../functions/filesSort.js";
+import { t } from "../i18n.js";
 
 export function registerMediaSessionHandlers(ui) {
     if (!navigator.mediaSession) return;
@@ -28,7 +29,7 @@ export function toggleSortContextMenu(ui, event) {
         type: CONTEXT_ITEM_TYPES.radio,
         name: "sort-list",
         isChecked: ui.sortName === sortName,
-        label: sortName,
+        label: t(`sort.${sortName}`),
         onChange: () => ui.sortList(sortName),
     })));
 
@@ -41,7 +42,7 @@ export function toggleSwitchViewContextMenu(ui, event) {
         type: CONTEXT_ITEM_TYPES.radio,
         name: "view-type",
         isChecked: ui.listViewType === type,
-        label: type,
+        label: t(`view.${type}`),
         onChange: () => ui.switchListView(type),
     })));
 

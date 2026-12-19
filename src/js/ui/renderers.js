@@ -7,6 +7,7 @@ import { VideoElement } from "../elements/listItems/VideoItem.js";
 import { LIST_ITEM_TYPES } from "../enums/listItems.js";
 import { LIST_VIEW_TYPES } from "../enums/listViews.js";
 import { shuffle, sortBy, SORT_NAMES } from "../functions/filesSort.js";
+import { applyTranslations } from "../i18n.js";
 
 export function showItems(ui, items) {
     ui.list.innerHTML = "";
@@ -40,6 +41,7 @@ export function showFiles(ui, items) {
     }
 
     ui.list.append(fragment);
+    applyTranslations(ui.list);
 }
 
 export function showVideos(ui, items) {
@@ -104,6 +106,7 @@ export function showVideos(ui, items) {
             }
         }
 
+        applyTranslations(videoListContainer);
         currentIndex = endIndex;
         if (currentIndex < items.length) {
             sentinel = fromHtml(`<div class="scroll-sentinel" style="height: 1px;"></div>`);
@@ -142,6 +145,7 @@ export async function showAudio(ui, items) {
     }
 
     ui.list.append(fragment);
+    applyTranslations(ui.list);
     await Promise.all(metadataItems.map(metadata => updateWithMeta(ui, metadata)));
 }
 
@@ -173,7 +177,8 @@ export async function updateWithMeta(ui, { item, itemElement }) {
     }));
 
     itemElement.append(...badges);
-    titleElement.title = name;
+    titleElement.dataset.tooltipText = name;
+    if (itemElement.isConnected) applyTranslations(itemElement);
 }
 
 export function sortItems(ui, items) {

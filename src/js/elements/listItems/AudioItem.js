@@ -27,6 +27,7 @@ export const AudioElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
     element.dataset.name = name;
     element.dataset.path = path;
     element.dataset.size = size;
+    element.classList.add("draggable-track");
     element.innerHTML = audioFileHtml(item);
     element.addEventListener("click", async (event) => {
         ui.clearSelection();

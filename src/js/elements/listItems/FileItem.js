@@ -38,6 +38,10 @@ export const FileElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
     li.dataset.name = name;
     li.dataset.path = path;
     li.dataset.size = size;
+    if (isAudio(item)) {
+        li.classList.add("draggable-track");
+        li.dataset.i18nTooltip = "playlist.dragTrackHint";
+    }
     li.innerHTML = normalizeHtml(fileHtml(item));
 
     li.addEventListener("click", async (event) => {

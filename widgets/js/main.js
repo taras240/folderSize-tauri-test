@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { WIDGET_TYPES } from "/src/js/enums/widgetTypes.js";
 import { openTagEditor } from "/src/js/widgets/tagEditor/main.js";
+import { setLanguage } from "/src/js/i18n.js";
 
 const appWindow = getCurrentWindow();
 const webview = getCurrentWebview();
@@ -19,7 +20,8 @@ webview.listen("load-widget", (event) => {
     const { type } = event.payload;
     switch (type) {
         case WIDGET_TYPES.tags:
-            const { file } = event.payload;
+            const { file, language } = event.payload;
+            setLanguage(language);
             openTagEditor({ app, file });
             break;
         default:

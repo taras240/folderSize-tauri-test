@@ -1,6 +1,7 @@
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ui } from "../../../main.js";
 import { WIDGET_TYPES } from "../../enums/widgetTypes.js";
+import { getSystemLanguage, t } from "../../i18n.js";
 export function openWidget(widgetName, props) {
     switch (widgetName) {
         case (WIDGET_TYPES.tags):
@@ -12,9 +13,10 @@ export function openWidget(widgetName, props) {
 }
 async function openTagEditor({ file }) {
     await (await WebviewWindow.getByLabel(WIDGET_TYPES.tags))?.close();
+    const language = ui.config.language ?? getSystemLanguage();
     const win = new WebviewWindow(WIDGET_TYPES.tags, {
-        url: `/widgets/widget.html`,
-        title: "Tags Editor",
+        url: `/widgets/widget.html?lang=${encodeURIComponent(language)}`,
+        title: t("widget.tagsEditor"),
         decorations: false,
         transparent: true,
         visible: false,
@@ -28,6 +30,7 @@ async function openTagEditor({ file }) {
         await win.emit("load-widget", {
             type: WIDGET_TYPES.tags,
             file,
+            language,
         });
     });
 

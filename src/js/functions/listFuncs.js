@@ -5,6 +5,7 @@ import { LIST_ITEM_TYPES } from "../enums/listItems.js";
 import { invoke } from '@tauri-apps/api/core';
 import { STATUS_STATES } from "../enums/statusLineStates.js";
 import { getNormalizedSize } from "./metaData/normalizedSize.js";
+import { t } from "../i18n.js";
 
 
 
@@ -94,11 +95,11 @@ export const deletePath = async ({ path, permanent = true, onDeleted, onError })
 }
 
 export const doSizeCache = async ({ path, onUpdate, onFinish }) => {
-    let message = ` Calculating size: "${path}" ...`;
+    let message = ` ${t("size.calculating", { path })}`;
     let statusState = STATUS_STATES.busy;
     onUpdate({ statusState, message });
     const sizeCache = await invoke("calc_folder_sizes", { path });
-    message = ` Calculated: "${path}"`;
+    message = ` ${t("size.calculated", { path })}`;
     statusState = STATUS_STATES.ok;
     onUpdate({ statusState, message });
     onFinish(sizeCache);
@@ -112,7 +113,7 @@ export const doSizeCache = async ({ path, onUpdate, onFinish }) => {
 
 }
 const getFolderSize = async (folderPath, sizeCache, onUpdate) => {
-    let message = ` Calculating size: "${folderPath}" ...`;
+    let message = ` ${t("size.calculating", { path: folderPath })}`;
     let statusState = STATUS_STATES.busy;
     onUpdate({ statusState, message });
     // console.log(sizeCache);

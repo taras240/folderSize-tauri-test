@@ -29,7 +29,7 @@ export const VideoElement = (item) => {
     li.dataset.name = name;
     li.dataset.path = path;
     li.dataset.size = size;
-    li.title = path;
+    li.dataset.tooltipText = path;
     li.innerHTML = videoHtml(item);
     li.addEventListener("click", async (event) => {
         if (event.target.closest(".delete-button")) {

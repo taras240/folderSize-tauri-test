@@ -21,6 +21,25 @@
 
 .contextmenu__item {}
 
+.contextmenu__submenu {
+    position: relative;
+}
+
+.context-menu__submenu {
+    position: absolute;
+    top: -0.25rem;
+    z-index: 1;
+}
+
+.context-menu__submenu[hidden] {
+    display: none;
+}
+
+.context-btn__submenu::after {
+    margin-left: auto;
+    content: "›";
+}
+
 .radio-container {
     padding: 0.5rem 0.5rem;
     display: flex;
@@ -34,6 +53,23 @@
 
 .radio-container:hover {
     background-color: var(--hover-button-background);
+}
+
+.checkbox-container {
+    padding: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    cursor: pointer;
+    border-radius: 5px;
+}
+
+.checkbox-container:hover {
+    background-color: var(--hover-button-background);
+}
+
+.checkbox-container input {
+    accent-color: var(--accent-color);
 }
 
 .radio-container>input {

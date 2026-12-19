@@ -25,7 +25,7 @@ export async function saveSettingProperty({ property, value, configData }) {
     if (property) {
         Object.assign(config, { [property]: value });
     }
-    saveSettings(config);
+    await saveSettings(config);
 }
 async function saveSettings(config) {
     await store.set('config', config);

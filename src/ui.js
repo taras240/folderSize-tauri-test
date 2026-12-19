@@ -29,15 +29,18 @@ import { SearchWindowElement } from "./js/elements/windows/searchWindow.js";
 import { openWidget } from "./js/functions/ui/openWidget.js";
 import { raBadgeHtml } from "./js/elements/listItems/components/badges.js";
 import { CONTEXT_ITEM_TYPES } from "./js/enums/contextMenuItemTypes.js";
+import { ModalWindowElement } from "./js/elements/windows/modalWindow.js";
 import { goto, openFolder, openWeb, showSize, updateSizeCache } from "./js/ui/navigation.js";
 import { showItems, showFiles, showVideos, showAudio, updateWithMeta, sortItems } from "./js/ui/renderers.js";
 import { registerMediaSessionHandlers, toggleSortContextMenu, toggleSwitchViewContextMenu } from "./js/ui/events.js";
+import { applyTranslations, getSystemLanguage, setLanguage, t } from "./js/i18n.js";
 
 export class UI {
     listViewType = LIST_VIEW_TYPES.audio;
     sizeCache = {};
     forwardHistory = [];
     pathHistory = [];
+    activePlaylistName = null;
     curPath = GO_TO_DIRECTIONS.home;
     constructor() {
         this.app = document.getElementById("app");
@@ -55,6 +58,7 @@ export class UI {
         this.addEvents();
         this.openFolder();
         this.player = new Player();
+        await this.refreshPlaylists();
     }
     async editMetaData({ file, path }) {
         if (!file) {
@@ -68,6 +72,8 @@ export class UI {
     }
     async initConfig() {
         this.config = await getConfig();
+        this.config.language = setLanguage(getSystemLanguage());
+        this.config.playlistOrder ??= [];
         this.listViewType = this.config?.listViewType || LIST_VIEW_TYPES.files;
         this.sortName = this.config?.sortName || SORT_NAMES.fileName;
         this.sidebarView = this.config?.sidebarView || "folders";
@@ -89,6 +95,7 @@ export class UI {
             AudioPlayerElement(),
             statusLine(),
         );
+        applyTranslations(this.app);
     }
     initElements() {
         this.header = this.app.querySelector("#app-header");
@@ -144,7 +151,7 @@ export class UI {
     addEvents() {
         const folderContextMenu = ({ item, element }) => [
             {
-                label: "Pin to sidebar",
+                label: t("context.pinToSidebar"),
                 type: CONTEXT_ITEM_TYPES.button,
                 onClick: () => {
                     const path = element.dataset.path;
@@ -153,7 +160,7 @@ export class UI {
                 }
             },
             {
-                label: "Delete",
+                label: t("context.delete"),
                 type: CONTEXT_ITEM_TYPES.button,
                 onClick: async () => await deletePath({
                     path: element.dataset.path,
@@ -161,24 +168,92 @@ export class UI {
                 }),
             }
         ];
-        const audioContextMenu = ({ item, element }) => [
-            {
-                label: "Edit Metadata",
-                type: CONTEXT_ITEM_TYPES.button,
-                onClick: () => this.editMetaData({ path: element.dataset.path }),
-            },
-            {
-                label: "Delete",
-                type: CONTEXT_ITEM_TYPES.button,
-                onClick: async () => await deletePath({
-                    path: element.dataset.path,
-                    onDeleted: () => element?.remove()
-                }),
+        const audioContextMenu = async ({ item, element }) => {
+            const trackPath = item?.path ?? element.dataset.path;
+            const playlists = this.config.sidebarItems.playlists ?? [];
+            let playlistItems;
+            try {
+                playlistItems = await Promise.all(playlists.map(async playlist => {
+                    const paths = await invoke("read_playlist", { name: playlist.name });
+                    const normalizePath = path => path
+                        .replace(/^\\\\\?\\/, "")
+                        .replace(/\//g, "\\")
+                        .toLowerCase();
+                    const isInPlaylist = paths.some(path =>
+                        normalizePath(path) === normalizePath(trackPath)
+                    );
+
+                    return {
+                        label: playlist.name,
+                        type: CONTEXT_ITEM_TYPES.checkbox,
+                        isChecked: isInPlaylist,
+                        onChange: async (isChecked, checkbox) => {
+                            checkbox.disabled = true;
+                            try {
+                                await invoke("update_playlist_track", {
+                                    name: playlist.name,
+                                    trackPath,
+                                    add: isChecked
+                                });
+                                await this.refreshPlaylists();
+                                this.updateStatus({
+                                    statusState: STATUS_STATES.ok,
+                                    message: t(isChecked ? "playlist.trackAdded" : "playlist.trackRemoved", { name: playlist.name })
+                                });
+                            } catch (error) {
+                                checkbox.checked = !isChecked;
+                                this.updateStatus({
+                                    statusState: STATUS_STATES.error,
+                                    message: t("playlist.updateError", { error })
+                                });
+                            } finally {
+                                checkbox.disabled = false;
+                            }
+                        }
+                    };
+                }));
+            } catch (error) {
+                this.updateStatus({
+                    statusState: STATUS_STATES.error,
+                    message: t("playlist.loadError", { error })
+                });
+                playlistItems = [{
+                    label: t("context.playlistsLoadError"),
+                    type: CONTEXT_ITEM_TYPES.button
+                }];
             }
-        ];
+
+            if (!playlistItems.length) {
+                playlistItems.push({
+                    label: t("context.noPlaylists"),
+                    type: CONTEXT_ITEM_TYPES.button
+                });
+            }
+
+            return [
+                {
+                    label: t("context.editMetadata"),
+                    type: CONTEXT_ITEM_TYPES.button,
+                    onClick: () => this.editMetaData({ path: element.dataset.path }),
+                },
+                {
+                    label: t("context.addRemovePlaylist"),
+                    type: CONTEXT_ITEM_TYPES.submenu,
+                    items: playlistItems
+                },
+                {
+                    label: t("context.delete"),
+                    type: CONTEXT_ITEM_TYPES.button,
+                    onClick: async () => await deletePath({
+                        path: element.dataset.path,
+                        onDeleted: () => element?.remove()
+                    }),
+                }
+            ];
+        };
         const fileContextMenu = ({ item, element }) => [
             {
-                label: "Delete",
+                label: t("context.delete"),
                 type: CONTEXT_ITEM_TYPES.button,
                 onClick: async () => await deletePath({
                     path: element.dataset.path,
@@ -188,7 +263,7 @@ export class UI {
         ];
         const sidebarContextMenu = ({ event }) => [
             {
-                label: "unPin from sidebar",
+                label: t("context.unpinFromSidebar"),
                 type: CONTEXT_ITEM_TYPES.button,
                 onClick: () => {
                     const element = event.target.closest(".sidebar-element.sidebar-path");
@@ -199,12 +274,46 @@ export class UI {
                 }
             },
             {
-                label: "Rename",
+                label: t("context.rename"),
                 type: CONTEXT_ITEM_TYPES.button,
                 onClick: async () => { }
             }
         ]
-        this.app.addEventListener("contextmenu", event => {
+        const playlistContextMenu = ({ name }) => [
+            {
+                label: t("context.rename"),
+                type: CONTEXT_ITEM_TYPES.button,
+                onClick: () => this.openRenamePlaylistDialog(name)
+            },
+            {
+                label: t("context.delete"),
+                type: CONTEXT_ITEM_TYPES.button,
+                onClick: async () => {
+                    if (!window.confirm(t("playlist.confirmDelete", { name }))) return;
+                    try {
+                        await invoke("delete_playlist", { name });
+                        this.config.playlistOrder = (this.config.playlistOrder ?? []).filter(playlistName => playlistName !== name);
+                        await saveSettingProperty({ property: "playlistOrder", value: this.config.playlistOrder });
+                        await this.refreshPlaylists();
+                        if (this.activePlaylistName === name) {
+                            this.activePlaylistName = null;
+                            this.items = [];
+                            this.showItems([]);
+                        }
+                        this.updateStatus({
+                            statusState: STATUS_STATES.ok,
+                            message: t("playlist.deleted", { name })
+                        });
+                    } catch (error) {
+                        this.updateStatus({
+                            statusState: STATUS_STATES.error,
+                            message: t("playlist.deleteError", { error })
+                        });
+                    }
+                }
+            }
+        ];
+        this.app.addEventListener("contextmenu", async event => {
             event.preventDefault();
             this.clearSelection();
             let menu;
@@ -217,7 +326,7 @@ export class UI {
                 }
                 else if (listItem.dataset.type === "file") {
                     if (isAudio({ path: listItem.dataset.path })) {
-                        menu = ContextMenu(audioContextMenu({ element: listItem }))
+                        menu = ContextMenu(await audioContextMenu({ element: listItem }))
                     }
                     else {
                         menu = ContextMenu(fileContextMenu({ element: listItem }));
@@ -225,9 +334,16 @@ export class UI {
                 }
             }
             else if (event.target.closest(".sidebar")) {
-                const pathItem = event.target.closest(".sidebar-path");
-                if (pathItem) {
+                const playlistItem = event.target.closest(".sidebar-playlist");
+                if (playlistItem) {
+                    menu = ContextMenu(playlistContextMenu({
+                        name: playlistItem.dataset.playlistName
+                    }));
+                } else {
+                    const pathItem = event.target.closest(".sidebar-path");
+                    if (pathItem) {
                     menu = ContextMenu(sidebarContextMenu({ event }))
+                    }
                 }
             }
             if (!menu) return;
@@ -237,8 +353,14 @@ export class UI {
 
             menu.addEventListener("click", () => this.clearSelection());
         })
+        this.addPlaylistDragAndDropEvents();
         this.app.addEventListener("click", async (event) => {
             removeContextMenus();
+
+            if (event.target.closest("[data-create-playlist]")) {
+                this.openCreatePlaylistDialog();
+                return;
+            }
 
             const sidebarTab = event.target.closest(".sidebar-tab");
             if (sidebarTab) {
@@ -251,6 +373,12 @@ export class UI {
             }
 
             if (event.target.closest(".sidebar")) {
+                const playlistItem = event.target.closest(".sidebar-playlist");
+                if (playlistItem) {
+                    await this.playSavedPlaylist(playlistItem.dataset.playlistName);
+                    return;
+                }
+
                 const targetSidebarItem = event.target.closest(".sidebar-path");
                 if (targetSidebarItem) {
                     const path = targetSidebarItem.dataset.path;
@@ -271,8 +399,506 @@ export class UI {
         $("#control-show-all-files").addEventListener("click", () => this.openFolder(this.curPath, true));
         $("#control-sort-list").addEventListener("click", event => this.toggleSortContextMenu(event));
         $("#control-switch-view").addEventListener("click", event => this.toggleSwitchViewContextMenu(event));
-
         this.registerMediaSessionHandlers();
+    }
+
+    addPlaylistDragAndDropEvents() {
+        let dragState = null;
+        let clickSuppression = [];
+
+        const clearDropTargets = () => {
+            this.sidebar.querySelectorAll(".sidebar-playlist, .sidebar-path").forEach(element => {
+                element.classList.remove("drop-before", "drop-after", "track-drop-target");
+            });
+            this.list.querySelectorAll(".draggable-track").forEach(element => {
+                element.classList.remove("track-order-before", "track-order-after");
+            });
+        };
+        const getPlaylistAt = (x, y) => {
+            const element = document.elementFromPoint(x, y);
+            return element instanceof Element ? element.closest(".sidebar-playlist") : null;
+        };
+
+        this.app.addEventListener("pointerdown", event => {
+            if (!event.isPrimary || event.button !== 0) return;
+
+            const target = event.target instanceof Element ? event.target : event.target.parentElement;
+            const playlist = target?.closest(".sidebar-playlist");
+            if (playlist) {
+                dragState = {
+                    kind: "playlist",
+                    name: playlist.dataset.playlistName,
+                    source: playlist,
+                    pointerId: event.pointerId,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    active: false
+                };
+                return;
+            }
+
+            const folder = target?.closest(".sidebar-path");
+            if (folder && this.sidebarView === "folders") {
+                dragState = {
+                    kind: "folder",
+                    path: folder.dataset.path,
+                    source: folder,
+                    pointerId: event.pointerId,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    active: false
+                };
+                return;
+            }
+
+            const track = target?.closest(".draggable-track");
+            const path = track?.dataset.path;
+            if (!path || /^https?:\/\//i.test(path)) return;
+            dragState = {
+                kind: "track",
+                path,
+                source: track,
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                active: false
+            };
+        });
+
+        this.app.addEventListener("pointermove", event => {
+            if (!dragState || event.pointerId !== dragState.pointerId) return;
+            if (!dragState.active) {
+                if (Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY) < 7) return;
+                dragState.active = true;
+                dragState.source.classList.add("is-dragging");
+                window.getSelection()?.removeAllRanges();
+                this.app.setPointerCapture(event.pointerId);
+                dragState.ghost = document.createElement("div");
+                dragState.ghost.className = "playlist-drag-ghost";
+                dragState.ghost.setAttribute("aria-hidden", "true");
+                const name = dragState.kind === "track"
+                    ? dragState.source.dataset.name ?? dragState.path.split(/[\\/]/).pop()
+                    : dragState.kind === "folder"
+                        ? dragState.source.textContent.trim()
+                        : dragState.name;
+                dragState.ghost.textContent = t(
+                    dragState.kind === "track"
+                        ? "playlist.draggingTrack"
+                        : dragState.kind === "folder"
+                            ? "sidebar.draggingFolder"
+                            : "playlist.draggingPlaylist",
+                    { name }
+                );
+                document.body.append(dragState.ghost);
+            }
+
+            event.preventDefault();
+            dragState.ghost.style.left = `${event.clientX + 14}px`;
+            dragState.ghost.style.top = `${event.clientY + 14}px`;
+            clearDropTargets();
+            const playlist = getPlaylistAt(event.clientX, event.clientY);
+            const element = document.elementFromPoint(event.clientX, event.clientY);
+            const folder = element instanceof Element ? element.closest(".sidebar-path") : null;
+            const track = element instanceof Element ? element.closest(".draggable-track") : null;
+            if (dragState.kind === "track" && playlist) {
+                playlist.classList.add("track-drop-target");
+            } else if (dragState.kind === "track" && this.activePlaylistName && track && this.list.contains(track)) {
+                const position = event.clientY < track.getBoundingClientRect().top + track.offsetHeight / 2
+                    ? "track-order-before"
+                    : "track-order-after";
+                track.classList.add(position);
+            } else if (dragState.kind === "playlist" && playlist && playlist !== dragState.source) {
+                const position = event.clientY < playlist.getBoundingClientRect().top + playlist.offsetHeight / 2
+                    ? "drop-before"
+                    : "drop-after";
+                playlist.classList.add(position);
+            } else if (dragState.kind === "folder" && folder && folder !== dragState.source) {
+                const position = event.clientY < folder.getBoundingClientRect().top + folder.offsetHeight / 2
+                    ? "drop-before"
+                    : "drop-after";
+                folder.classList.add(position);
+            }
+        });
+
+        this.app.addEventListener("pointerup", async event => {
+            if (!dragState || event.pointerId !== dragState.pointerId) return;
+            const state = dragState;
+            dragState = null;
+            if (!state.active) return;
+
+            event.preventDefault();
+            const playlist = getPlaylistAt(event.clientX, event.clientY);
+            const element = document.elementFromPoint(event.clientX, event.clientY);
+            const folder = element instanceof Element ? element.closest(".sidebar-path") : null;
+            const track = element instanceof Element ? element.closest(".draggable-track") : null;
+            const target = playlist ?? folder ?? track;
+            const position = target?.classList.contains("drop-after")
+                || target?.classList.contains("track-order-after")
+                ? "after"
+                : "before";
+            clickSuppression = [state.source, target].filter(Boolean);
+            setTimeout(() => { clickSuppression = []; }, 0);
+            clearDropTargets();
+            state.source.classList.remove("is-dragging");
+            state.ghost?.remove();
+            if (this.app.hasPointerCapture(event.pointerId)) {
+                this.app.releasePointerCapture(event.pointerId);
+            }
+
+            if (state.kind === "track") {
+                if (playlist) {
+                    await this.addTrackToPlaylist({
+                        trackPath: state.path,
+                        playlistName: playlist.dataset.playlistName
+                    });
+                } else if (this.activePlaylistName && track && this.list.contains(track)) {
+                    await this.reorderPlaylistTracks({
+                        sourcePath: state.path,
+                        targetPath: track.dataset.path,
+                        position
+                    });
+                }
+            } else if (state.kind === "playlist" && playlist) {
+                await this.reorderPlaylists({
+                    sourceName: state.name,
+                    targetName: playlist.dataset.playlistName,
+                    position
+                });
+            } else if (state.kind === "folder" && folder) {
+                await this.reorderSidebarFolders({
+                    sourcePath: state.path,
+                    targetPath: folder.dataset.path,
+                    position
+                });
+            }
+        });
+
+        this.app.addEventListener("pointercancel", event => {
+            if (!dragState || event.pointerId !== dragState.pointerId) return;
+            dragState.source.classList.remove("is-dragging");
+            dragState.ghost?.remove();
+            dragState = null;
+            clearDropTargets();
+            if (this.app.hasPointerCapture(event.pointerId)) {
+                this.app.releasePointerCapture(event.pointerId);
+            }
+        });
+
+        this.app.addEventListener("click", event => {
+            const target = event.target instanceof Element ? event.target : null;
+            if (!target || !clickSuppression.some(element => element === target || element.contains(target))) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            clickSuppression = [];
+        }, true);
+    }
+
+    async reorderSidebarFolders({ sourcePath, targetPath, position }) {
+        const folders = [...(this.config.sidebarItems.folders ?? [])];
+        const sourceIndex = folders.findIndex(folder => folder.path === sourcePath);
+        const targetIndex = folders.findIndex(folder => folder.path === targetPath);
+        if (sourceIndex < 0 || targetIndex < 0 || sourcePath === targetPath) return;
+
+        const [source] = folders.splice(sourceIndex, 1);
+        const adjustedTargetIndex = folders.findIndex(folder => folder.path === targetPath);
+        folders.splice(adjustedTargetIndex + (position === "after" ? 1 : 0), 0, source);
+        if (folders.every((folder, index) => folder.path === this.config.sidebarItems.folders[index]?.path)) {
+            return;
+        }
+
+        this.config.sidebarItems.folders = folders.map((folder, displayOrder) => ({
+            ...folder,
+            displayOrder
+        }));
+        updateSidebar({
+            sidebar: this.sidebar,
+            sidebarItems: this.config.sidebarItems,
+            activeView: this.sidebarView
+        });
+        try {
+            await saveSettingProperty({ property: "sidebarItems", value: this.config.sidebarItems });
+        } catch (error) {
+            this.updateStatus({
+                statusState: STATUS_STATES.error,
+                message: t("sidebar.folderOrderError", { error })
+            });
+        }
+    }
+
+    async reorderPlaylistTracks({ sourcePath, targetPath, position }) {
+        const originalTracks = [...(this.items ?? [])];
+        const sourceIndex = originalTracks.findIndex(track => track.path === sourcePath);
+        const targetIndex = originalTracks.findIndex(track => track.path === targetPath);
+        if (sourceIndex < 0 || targetIndex < 0 || sourcePath === targetPath) return;
+
+        const reorderedTracks = [...originalTracks];
+        const [source] = reorderedTracks.splice(sourceIndex, 1);
+        const adjustedTargetIndex = reorderedTracks.findIndex(track => track.path === targetPath);
+        reorderedTracks.splice(adjustedTargetIndex + (position === "after" ? 1 : 0), 0, source);
+        if (reorderedTracks.every((track, index) => track.path === originalTracks[index].path)) return;
+
+        this.items = reorderedTracks;
+        this.showItems(reorderedTracks);
+        try {
+            await invoke("reorder_playlist_tracks", {
+                name: this.activePlaylistName,
+                paths: reorderedTracks.map(track => track.path)
+            });
+        } catch (error) {
+            this.items = originalTracks;
+            this.showItems(originalTracks);
+            this.updateStatus({
+                statusState: STATUS_STATES.error,
+                message: t("playlist.trackOrderError", { error })
+            });
+        }
+    }
+
+    async addTrackToPlaylist({ trackPath, playlistName }) {
+        try {
+            await invoke("update_playlist_track", {
+                name: playlistName,
+                trackPath,
+                add: true
+            });
+            await this.refreshPlaylists();
+            if (this.activePlaylistName === playlistName) {
+                await this.playSavedPlaylist(playlistName);
+            }
+            this.updateStatus({
+                statusState: STATUS_STATES.ok,
+                message: t("playlist.trackAdded", { name: playlistName })
+            });
+        } catch (error) {
+            this.updateStatus({
+                statusState: STATUS_STATES.error,
+                message: t("playlist.updateError", { error })
+            });
+        }
+    }
+
+    async reorderPlaylists({ sourceName, targetName, position }) {
+        const playlists = [...(this.config.sidebarItems.playlists ?? [])];
+        const sourceIndex = playlists.findIndex(playlist => playlist.name === sourceName);
+        const targetIndex = playlists.findIndex(playlist => playlist.name === targetName);
+        if (sourceIndex < 0 || targetIndex < 0 || sourceName === targetName) return;
+
+        const [source] = playlists.splice(sourceIndex, 1);
+        const adjustedTargetIndex = playlists.findIndex(playlist => playlist.name === targetName);
+        playlists.splice(adjustedTargetIndex + (position === "after" ? 1 : 0), 0, source);
+        if (playlists.every((playlist, index) => playlist.name === this.config.sidebarItems.playlists[index]?.name)) {
+            return;
+        }
+
+        this.config.sidebarItems.playlists = playlists;
+        this.config.playlistOrder = playlists.map(playlist => playlist.name);
+        updateSidebar({
+            sidebar: this.sidebar,
+            sidebarItems: this.config.sidebarItems,
+            activeView: this.sidebarView
+        });
+        try {
+            await saveSettingProperty({ property: "playlistOrder", value: this.config.playlistOrder });
+        } catch (error) {
+            this.updateStatus({
+                statusState: STATUS_STATES.error,
+                message: t("playlist.orderError", { error })
+            });
+        }
+    }
+
+    async refreshPlaylists() {
+        try {
+            const playlists = await invoke("list_playlists");
+            const existingNames = new Set(playlists.map(playlist => playlist.name));
+            const order = (this.config.playlistOrder ?? []).filter(name => existingNames.has(name));
+            playlists.forEach(playlist => {
+                if (!order.includes(playlist.name)) order.push(playlist.name);
+            });
+            this.config.playlistOrder = order;
+            const orderIndex = new Map(order.map((name, index) => [name, index]));
+            this.config.sidebarItems.playlists = playlists.sort((left, right) =>
+                orderIndex.get(left.name) - orderIndex.get(right.name)
+            );
+            updateSidebar({
+                sidebar: this.sidebar,
+                sidebarItems: this.config.sidebarItems,
+                activeView: this.sidebarView
+            });
+        } catch (error) {
+            this.updateStatus({
+                statusState: STATUS_STATES.error,
+                message: t("playlist.loadError", { error })
+            });
+        }
+    }
+
+    openCreatePlaylistDialog() {
+        const modal = ModalWindowElement({ title: t("playlist.createTitle") });
+        const body = modal.querySelector(".modal-body");
+        const footer = modal.querySelector(".modal-footer");
+        const form = document.createElement("form");
+        form.className = "playlist-form";
+        form.id = "create-playlist-form";
+
+        const label = document.createElement("label");
+        label.htmlFor = "playlist-name";
+        label.textContent = t("playlist.name");
+
+        const input = document.createElement("input");
+        input.id = "playlist-name";
+        input.name = "name";
+        input.type = "text";
+        input.required = true;
+        input.maxLength = 100;
+        input.autocomplete = "off";
+
+        const description = document.createElement("p");
+        description.textContent = t("playlist.createDescription");
+        label.append(input);
+        form.append(label, description);
+        body.append(form);
+
+        const cancelButton = document.createElement("button");
+        cancelButton.type = "button";
+        cancelButton.className = "modal-btn";
+        cancelButton.textContent = t("common.cancel");
+        cancelButton.addEventListener("click", () => modal.remove());
+
+        const createButton = document.createElement("button");
+        createButton.type = "submit";
+        createButton.className = "modal-btn";
+        createButton.textContent = t("common.create");
+        createButton.setAttribute("form", form.id);
+        footer.append(cancelButton, createButton);
+
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            if (!form.reportValidity()) return;
+
+            createButton.disabled = true;
+            try {
+                const playlist = await invoke("create_playlist", {
+                    name: input.value.trim(),
+                    paths: []
+                });
+                this.config.playlistOrder = (this.config.playlistOrder ?? [])
+                    .filter(name => name !== playlist.name)
+                    .concat(playlist.name);
+                await saveSettingProperty({ property: "playlistOrder", value: this.config.playlistOrder });
+                modal.remove();
+                await this.refreshPlaylists();
+                this.updateStatus({
+                    statusState: STATUS_STATES.ok,
+                    message: t("playlist.created", { name: input.value.trim() })
+                });
+            } catch (error) {
+                this.updateStatus({
+                    statusState: STATUS_STATES.error,
+                    message: t("playlist.createError", { error })
+                });
+                createButton.disabled = false;
+            }
+        });
+
+        this.app.append(modal);
+        input.focus();
+    }
+
+    openRenamePlaylistDialog(name) {
+        const modal = ModalWindowElement({ title: t("playlist.renameTitle") });
+        const body = modal.querySelector(".modal-body");
+        const footer = modal.querySelector(".modal-footer");
+        const form = document.createElement("form");
+        form.className = "playlist-form";
+        form.id = "rename-playlist-form";
+
+        const label = document.createElement("label");
+        label.htmlFor = "rename-playlist-name";
+        label.textContent = t("playlist.newName");
+
+        const input = document.createElement("input");
+        input.id = "rename-playlist-name";
+        input.name = "name";
+        input.type = "text";
+        input.required = true;
+        input.maxLength = 100;
+        input.autocomplete = "off";
+        input.value = name;
+        label.append(input);
+        form.append(label);
+        body.append(form);
+
+        const cancelButton = document.createElement("button");
+        cancelButton.type = "button";
+        cancelButton.className = "modal-btn";
+        cancelButton.textContent = t("common.cancel");
+        cancelButton.addEventListener("click", () => modal.remove());
+
+        const renameButton = document.createElement("button");
+        renameButton.type = "submit";
+        renameButton.className = "modal-btn";
+        renameButton.textContent = t("playlist.rename");
+        renameButton.setAttribute("form", form.id);
+        footer.append(cancelButton, renameButton);
+
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            if (!form.reportValidity()) return;
+
+            renameButton.disabled = true;
+            try {
+                const playlist = await invoke("rename_playlist", {
+                    name,
+                    newName: input.value.trim()
+                });
+                this.config.playlistOrder = (this.config.playlistOrder ?? []).map(playlistName =>
+                    playlistName === name ? playlist.name : playlistName
+                );
+                if (this.activePlaylistName === name) this.activePlaylistName = playlist.name;
+                await saveSettingProperty({ property: "playlistOrder", value: this.config.playlistOrder });
+                modal.remove();
+                await this.refreshPlaylists();
+                this.updateStatus({
+                    statusState: STATUS_STATES.ok,
+                    message: t("playlist.renamed", { name: input.value.trim() })
+                });
+            } catch (error) {
+                this.updateStatus({
+                    statusState: STATUS_STATES.error,
+                    message: t("playlist.renameError", { error })
+                });
+                renameButton.disabled = false;
+            }
+        });
+
+        this.app.append(modal);
+        input.focus();
+        input.select();
+    }
+
+    async playSavedPlaylist(name) {
+        try {
+            const paths = await invoke("read_playlist", { name });
+            const tracks = await Promise.all(paths.map(async path => {
+                const file = await invoke("get_file_details", { path });
+                return {
+                    ...file,
+                    type: LIST_ITEM_TYPES.FILE,
+                    fileType: file.name.split(".").pop(),
+                    normalizedName: file.name.replace(/\.([a-z0-9.]+)$/i, "")
+                };
+            }));
+
+            this.activePlaylistName = name;
+            this.items = tracks;
+            this.showItems(tracks);
+        } catch (error) {
+            this.updateStatus({
+                statusState: STATUS_STATES.error,
+                message: t("playlist.openError", { name, error })
+            });
+        }
     }
 
     registerMediaSessionHandlers() {
@@ -300,12 +926,12 @@ export class UI {
     async showSize(path) {
         return showSize(this, path);
     }
-    toggleLoadingScreen({ show = true, message = "Loading", cancelCallback }) {
+    toggleLoadingScreen({ show = true, message = t("loading"), cancelCallback }) {
         this.app.querySelectorAll(".loading-screen").forEach(s => s.remove());
         if (show) {
             console.log({ show })
             const loadingElement = fromHtml(`
-                <div class="loading-screen">Loading...</div>
+                <div class="loading-screen">${t("loading")}</div>
             `)
             loadingElement.addEventListener("click", (event) => console.log("Cancel loading"));
             this.app.append(loadingElement);
@@ -323,6 +949,7 @@ export class UI {
         return showItems(this, items);
     }
     async search(query) {
+        this.activePlaylistName = null;
         const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const regex = new RegExp(
             `(${escapedQuery})|${escapedQuery.split(" ").join(".*")}`,

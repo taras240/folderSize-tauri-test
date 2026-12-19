@@ -7,7 +7,8 @@
     /* gap: 1rem; */
     /* background: var(--header-color); */
     padding: 0.25rem;
-    overflow: hidden;
+    overflow-x: clip;
+    overflow-y: visible;
 }
 
 .audio__container.hidden {
@@ -23,6 +24,7 @@
 }
 
 .audio__control-button {
+    position: relative;
     opacity: 0.8;
     display: grid;
     place-items: center;
@@ -120,40 +122,20 @@
 
 .control__progressbar-hint {
     position: absolute;
-    font-size: 0.9rem;
     width: fit-content;
     height: fit-content;
-    padding: 0 0.25rem;
-    border-radius: 3px;
-    background: red;
-    color: var(--main-color);
-    background: var(--font-color);
     left: var(--mouse-x);
     top: 0;
-    transform: translate(-50%, calc(-100%));
-    z-index: 2;
-    pointer-events: none;
+    transform: translate(-50%, calc(-100% - 0.5rem));
     opacity: 0;
-    transition: opacity 150ms;
+    visibility: hidden;
+    transition: opacity 120ms ease, transform 120ms ease, visibility 0s linear 120ms;
 }
 
 .control__progressbar-container:hover .control__progressbar-hint {
     opacity: 1;
-}
-
-.control__progressbar-hint::after {
-    content: "";
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    background: transparent;
-    transform: translate(-50%, 100%);
-    width: 0;
-    height: 0;
-    border-left: 3px solid transparent;
-    border-right: 3px solid transparent;
-    border-top: 3px solid var(--font-color);
-    z-index: 2;
+    visibility: visible;
+    transition-delay: 500ms;
 }
 
 .audio__volumebar-container {
@@ -180,7 +162,7 @@
     /* border-bottom: 1px solid var(--font-color); */
 }
 
-.audio__shuffle-button.active::after {
+.audio__shuffle-button.active::before {
     position: absolute;
     top: calc(100% - 0.5rem);
     left: 50%;

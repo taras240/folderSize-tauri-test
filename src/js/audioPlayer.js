@@ -218,7 +218,11 @@ export class Player {
             let songTitle = fromHtml("<p></p>");
             if (artist && title) {
                 const artistElement = fromHtml(`<span class="bold link">${artist}</span>`);
-                artistElement.addEventListener("click", () => ui.search(artist));
+                artistElement.addEventListener("click", () => {
+                    const searchInput = ui.app.querySelector(".search-input");
+                    searchInput.value = artist;
+                    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+                });
                 songTitle.append(artistElement, ` - ${title}`);
                 // songTitle = `<span class="bold">${artist}</span> - ${title}`;
             }

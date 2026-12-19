@@ -40,6 +40,10 @@ const MenuItem = (item) => {
         return container;
     }
     switch (item.type) {
+        case (CONTEXT_ITEM_TYPES.checkbox):
+            return ItemContainer(Checkbox(item));
+        case (CONTEXT_ITEM_TYPES.submenu):
+            return Submenu(item);
         case (CONTEXT_ITEM_TYPES.radio):
             return ItemContainer(RadioButton(item));
         case (CONTEXT_ITEM_TYPES.button):
@@ -48,6 +52,53 @@ const MenuItem = (item) => {
             break;
 
     }
+}
+const Checkbox = ({ label, isChecked, onChange }) => {
+    const checkboxContainer = document.createElement("label");
+    checkboxContainer.className = "checkbox-container";
+
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = isChecked;
+
+    const labelText = document.createElement("span");
+    labelText.textContent = label;
+    checkboxContainer.append(input, labelText);
+
+    input.addEventListener("change", () => onChange?.(input.checked, input));
+    return checkboxContainer;
+}
+const Submenu = ({ label, items = [] }) => {
+    const container = fromHtml(`<div class="contextmenu__item contextmenu__submenu"></div>`);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "context-btn context-btn__submenu";
+    button.textContent = label;
+
+    const submenu = MenuContainer();
+    submenu.classList.add("context-menu__submenu");
+    submenu.hidden = true;
+    submenu.append(...items.map(item => MenuItem(item)));
+    container.append(button, submenu);
+
+    const showSubmenu = () => {
+        submenu.hidden = false;
+        const containerRect = container.getBoundingClientRect();
+        const submenuWidth = submenu.offsetWidth;
+        submenu.style.left = containerRect.right + submenuWidth > window.innerWidth
+            ? `-${submenuWidth}px`
+            : "100%";
+    };
+    container.addEventListener("mouseenter", showSubmenu);
+    container.addEventListener("mouseleave", () => {
+        submenu.hidden = true;
+    });
+    button.addEventListener("focus", showSubmenu);
+    button.addEventListener("blur", () => {
+        if (!container.contains(document.activeElement)) submenu.hidden = true;
+    });
+
+    return container;
 }
 const RadioButton = ({ label, name, isChecked, onChange }) => {
     const radioContainer = fromHtml(`
@@ -75,11 +126,11 @@ const RadioButton = ({ label, name, isChecked, onChange }) => {
     return radioContainer;
 }
 const Button = ({ label, onClick, }) => {
-    const button = fromHtml(`
-        <button class="context-btn">${label}</button>
-    `);
+    const button = document.createElement("button");
+    button.className = "context-btn";
+    button.textContent = label;
     button.addEventListener("click", (event) => {
-        onClick?.();
+        onClick?.(event);
         event.target.closest(".context-menu")?.remove();
     });
     return button;

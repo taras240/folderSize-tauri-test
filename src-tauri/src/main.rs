@@ -6,7 +6,13 @@ use modules::net::*;
 use modules::rahashes::*;
 use modules::yt::*;
 use std::collections::HashMap;
-use std::{env, fs, path::Path, time::UNIX_EPOCH};
+use std::{
+    env, fs,
+    io::Write,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
+use tauri::Manager;
 use trash::delete;
 
 use windows::{
@@ -36,6 +42,329 @@ struct DirEntry {
     hidden: bool,
     path: String,
 }
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistInfo {
+    name: String,
+    path: String,
+    track_count: usize,
+}
+
+fn playlists_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let documents = app.path().document_dir().map_err(|e| e.to_string())?;
+    Ok(documents.join("xartPlayer").join("playlists"))
+}
+
+fn normalized_playlist_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name
+            .chars()
+            .any(|character| character.is_control() || matches!(character, '/' | '\\' | ':'))
+    {
+        return Err("Некоректна назва плейлиста".into());
+    }
+
+    let name = if name
+        .get(name.len().saturating_sub(4)..)
+        .map(|extension| extension.eq_ignore_ascii_case(".m3u"))
+        .unwrap_or(false)
+    {
+        &name[..name.len() - 4]
+    } else {
+        name
+    };
+    if name.trim().is_empty() {
+        return Err("Некоректна назва плейлиста".into());
+    }
+    Ok(name.to_string())
+}
+
+#[tauri::command]
+fn list_playlists(app: tauri::AppHandle) -> Result<Vec<PlaylistInfo>, String> {
+    let directory = playlists_dir(&app)?;
+    fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    let mut playlists = Vec::new();
+
+    for entry in fs::read_dir(&directory).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if !path.is_file()
+            || !path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .map(|extension| extension.eq_ignore_ascii_case("m3u"))
+                .unwrap_or(false)
+        {
+            continue;
+        }
+
+        let name = path
+            .file_stem()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| "Некоректне ім'я файлу плейлиста".to_string())?
+            .to_string();
+        let track_count = fs::read_to_string(&path)
+            .map_err(|e| e.to_string())?
+            .lines()
+            .filter(|line| !line.trim().is_empty() && !line.trim().starts_with('#'))
+            .count();
+
+        playlists.push(PlaylistInfo {
+            name,
+            path: path.to_string_lossy().into_owned(),
+            track_count,
+        });
+    }
+
+    playlists.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    Ok(playlists)
+}
+
+#[tauri::command]
+fn rename_playlist(
+    app: tauri::AppHandle,
+    name: String,
+    new_name: String,
+) -> Result<PlaylistInfo, String> {
+    let name = normalized_playlist_name(&name)?;
+    let new_name = normalized_playlist_name(&new_name)?;
+    let directory = playlists_dir(&app)?;
+    let old_path = directory.join(format!("{name}.m3u"));
+    let new_path = directory.join(format!("{new_name}.m3u"));
+
+    if !old_path.is_file() {
+        return Err(format!("Плейлист «{name}» не знайдено"));
+    }
+    if old_path != new_path && new_path.exists() {
+        return Err(format!("Плейлист «{new_name}» вже існує"));
+    }
+
+    let track_count = fs::read_to_string(&old_path)
+        .map_err(|e| e.to_string())?
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.trim().starts_with('#'))
+        .count();
+
+    if old_path != new_path {
+        fs::rename(&old_path, &new_path).map_err(|e| e.to_string())?;
+    }
+
+    Ok(PlaylistInfo {
+        name: new_name,
+        path: new_path.to_string_lossy().into_owned(),
+        track_count,
+    })
+}
+
+#[tauri::command]
+fn delete_playlist(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    let name = normalized_playlist_name(&name)?;
+    let path = playlists_dir(&app)?.join(format!("{name}.m3u"));
+    fs::remove_file(path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn create_playlist(
+    app: tauri::AppHandle,
+    name: String,
+    paths: Vec<String>,
+) -> Result<PlaylistInfo, String> {
+    let name = normalized_playlist_name(&name)?;
+    let mut unique_paths = Vec::new();
+    for path in paths {
+        let path = fs::canonicalize(path).map_err(|e| e.to_string())?;
+        if !path.is_file() {
+            return Err(format!("Файл не знайдено: {}", path.display()));
+        }
+        let path = path.to_string_lossy().into_owned();
+        if !unique_paths.contains(&path) {
+            unique_paths.push(path);
+        }
+    }
+
+    let directory = playlists_dir(&app)?;
+    fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+    let path = directory.join(format!("{name}.m3u"));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                format!("Плейлист «{name}» вже існує")
+            } else {
+                e.to_string()
+            }
+        })?;
+
+    let mut content = "#EXTM3U\r\n".to_string();
+    if !unique_paths.is_empty() {
+        content.push_str(&unique_paths.join("\r\n"));
+        content.push_str("\r\n");
+    }
+    if let Err(error) = file.write_all(content.as_bytes()) {
+        drop(file);
+        let _ = fs::remove_file(&path);
+        return Err(error.to_string());
+    }
+
+    Ok(PlaylistInfo {
+        name,
+        path: path.to_string_lossy().into_owned(),
+        track_count: unique_paths.len(),
+    })
+}
+
+#[tauri::command]
+fn update_playlist_track(
+    app: tauri::AppHandle,
+    name: String,
+    track_path: String,
+    add: bool,
+) -> Result<PlaylistInfo, String> {
+    let name = normalized_playlist_name(&name)?;
+    let directory = playlists_dir(&app)?;
+    let playlist_path = directory.join(format!("{name}.m3u"));
+    let content = fs::read_to_string(&playlist_path).map_err(|e| e.to_string())?;
+    let track_path = fs::canonicalize(track_path).map_err(|e| e.to_string())?;
+    if !track_path.is_file() {
+        return Err(format!("Файл не знайдено: {}", track_path.display()));
+    }
+    let track_path = track_path.to_string_lossy().into_owned();
+    let mut found = false;
+    let mut lines = Vec::new();
+
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if !trimmed.is_empty() && !trimmed.starts_with('#') {
+            let existing_path = PathBuf::from(trimmed);
+            let existing_path = if existing_path.is_absolute() {
+                existing_path
+            } else {
+                directory.join(existing_path)
+            };
+            if fs::canonicalize(existing_path)
+                .map(|path| path.to_string_lossy().eq_ignore_ascii_case(&track_path))
+                .unwrap_or(false)
+            {
+                found = true;
+                if !add {
+                    continue;
+                }
+            }
+        }
+        lines.push(line);
+    }
+
+    if add && !found {
+        lines.push(&track_path);
+    }
+    if !add && !found {
+        return Err("Файл відсутній у плейлисті".into());
+    }
+
+    let updated_content = format!("{}\r\n", lines.join("\r\n"));
+    fs::write(&playlist_path, updated_content.as_bytes()).map_err(|e| e.to_string())?;
+    let track_count = lines
+        .iter()
+        .filter(|line| !line.trim().is_empty() && !line.trim().starts_with('#'))
+        .count();
+
+    Ok(PlaylistInfo {
+        name,
+        path: playlist_path.to_string_lossy().into_owned(),
+        track_count,
+    })
+}
+
+#[tauri::command]
+fn read_playlist(app: tauri::AppHandle, name: String) -> Result<Vec<String>, String> {
+    let name = normalized_playlist_name(&name)?;
+    let path = playlists_dir(&app)?.join(format!("{name}.m3u"));
+    let content = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let directory = playlists_dir(&app)?;
+
+    content
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let track_path = PathBuf::from(line);
+            let track_path = if track_path.is_absolute() {
+                track_path
+            } else {
+                directory.join(track_path)
+            };
+            Ok(track_path.to_string_lossy().into_owned())
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn reorder_playlist_tracks(
+    app: tauri::AppHandle,
+    name: String,
+    paths: Vec<String>,
+) -> Result<(), String> {
+    let name = normalized_playlist_name(&name)?;
+    let directory = playlists_dir(&app)?;
+    let playlist_path = directory.join(format!("{name}.m3u"));
+    let content = fs::read_to_string(&playlist_path).map_err(|e| e.to_string())?;
+    let original_tracks: Vec<PathBuf> = content
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let path = PathBuf::from(line);
+            let path = if path.is_absolute() {
+                path
+            } else {
+                directory.join(path)
+            };
+            fs::canonicalize(path).map_err(|e| e.to_string())
+        })
+        .collect::<Result<_, _>>()?;
+    let requested_tracks: Vec<PathBuf> = paths
+        .into_iter()
+        .map(|path| fs::canonicalize(path).map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
+
+    if original_tracks.len() != requested_tracks.len() {
+        return Err("Склад треків плейлиста змінився".into());
+    }
+
+    let mut remaining: HashMap<String, usize> = HashMap::new();
+    for path in original_tracks {
+        *remaining
+            .entry(path.to_string_lossy().to_lowercase())
+            .or_default() += 1;
+    }
+    for path in &requested_tracks {
+        let key = path.to_string_lossy().to_lowercase();
+        let Some(count) = remaining.get_mut(&key) else {
+            return Err("Склад треків плейлиста змінився".into());
+        };
+        if *count == 0 {
+            return Err("Склад треків плейлиста змінився".into());
+        }
+        *count -= 1;
+    }
+    if remaining.values().any(|count| *count != 0) {
+        return Err("Склад треків плейлиста змінився".into());
+    }
+
+    let mut updated_content = "#EXTM3U\r\n".to_string();
+    for path in requested_tracks {
+        updated_content.push_str(&path.to_string_lossy());
+        updated_content.push_str("\r\n");
+    }
+    fs::write(playlist_path, updated_content.as_bytes()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn parse_env_path(path: &str) -> String {
     let mut result = path.to_string();
@@ -342,7 +671,14 @@ fn main() {
             launch_retroarch,
             hash_file,
             youtube_search,
-            youtube_audio_url
+            youtube_audio_url,
+            list_playlists,
+            rename_playlist,
+            delete_playlist,
+            create_playlist,
+            read_playlist,
+            update_playlist_track,
+            reorder_playlist_tracks
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
