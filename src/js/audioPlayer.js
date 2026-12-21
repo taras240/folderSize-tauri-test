@@ -72,9 +72,9 @@ export class Player {
         const resize = () => {
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
             this.spectrumCanvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
-            this.spectrumCanvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
+            this.spectrumCanvas.height = Math.max(1, Math.round(this.playerElements.container.offsetHeight * dpr));
             this.spectrumCanvas.style.width = `${window.innerWidth}px`;
-            this.spectrumCanvas.style.height = `${window.innerHeight}px`;
+            this.spectrumCanvas.style.height = `${this.playerElements.container.offsetHeight}px`;
             this.spectrumContext.setTransform(dpr, 0, 0, dpr, 0, 0);
         };
 
@@ -111,7 +111,7 @@ export class Player {
 
         const context = this.spectrumContext;
         const width = window.innerWidth;
-        const height = window.innerHeight;
+        const height = this.playerElements.container.offsetHeight;
         const now = performance.now();
         const deltaSeconds = this.spectrumLastFrameTime
             ? Math.min((now - this.spectrumLastFrameTime) / 1000, 0.1)
@@ -128,7 +128,7 @@ export class Player {
             const barCount = Math.max(24, Math.min(72, Math.floor(width / 18)));
             const visibleBarCount = Math.max(24, barCount - 6);
             const baseline = height;
-            const maxHeight = height * 0.28;
+            const maxHeight = height;
             const minFrequency = 50;
             const maxFrequency = Math.min(14000, this.audioContext.sampleRate / 2);
             const frequencyRange = maxFrequency / minFrequency;

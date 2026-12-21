@@ -1,13 +1,81 @@
 use audiotags::Tag;
 use audiotags::{AudioTag, FlacTag, Id3v2Tag, Mp4Tag, TagType};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::Value;
+use std::fs;
 use std::path::Path;
+use symphonia::core::formats::FormatOptions;
+use symphonia::core::io::MediaSourceStream;
+use symphonia::core::meta::MetadataOptions;
+use symphonia::core::probe::Hint;
+
+fn read_audio_info(path: &str) -> (Option<f64>, Option<u32>) {
+    let file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(_) => return (None, None),
+    };
+
+    let mut hint = Hint::new();
+    if let Some(extension) = Path::new(path).extension().and_then(|ext| ext.to_str()) {
+        hint.with_extension(extension);
+    }
+
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let probed = match symphonia::default::get_probe().format(
+        &hint,
+        mss,
+        &FormatOptions::default(),
+        &MetadataOptions::default(),
+    ) {
+        Ok(probed) => probed,
+        Err(_) => return (None, None),
+    };
+
+    let track = match probed.format.tracks().iter().find(|track| {
+        track.codec_params.codec != symphonia::core::codecs::CODEC_TYPE_NULL
+    }) {
+        Some(track) => track,
+        None => return (None, None),
+    };
+    let params = &track.codec_params;
+
+    let duration = params
+        .time_base
+        .zip(params.n_frames)
+        .map(|(base, frames)| {
+            let time = base.calc_time(frames);
+            time.seconds as f64 + time.frac
+        })
+        .or_else(|| {
+            params
+                .sample_rate
+                .zip(params.n_frames)
+                .map(|(sample_rate, frames)| frames as f64 / sample_rate as f64)
+        });
+
+    let bitrate = duration.and_then(|duration| {
+        if duration <= 0.0 {
+            return None;
+        }
+        let file_size = fs::metadata(path).ok()?.len();
+        Some(((file_size as f64 * 8.0) / (duration * 1000.0)).round() as u32)
+    });
+
+    (duration, bitrate)
+}
 
 #[tauri::command]
 pub fn get_metadata(path: String) -> Result<serde_json::Value, String> {
     let tag = Tag::new()
         .read_from_path(&path)
         .map_err(|e| e.to_string())?;
+
+    let (duration, bitrate) = read_audio_info(&path);
+
+    let cover = tag.album_cover().map(|picture| {
+        let mime_type: &str = picture.mime_type.into();
+        format!("data:{mime_type};base64,{}", STANDARD.encode(picture.data))
+    });
 
     Ok(serde_json::json!({
         "title": tag.title(),
@@ -17,6 +85,9 @@ pub fn get_metadata(path: String) -> Result<serde_json::Value, String> {
         "year": tag.year(),
         "track": tag.track_number(),
         "comment": tag.comment(),
+        "cover": cover,
+        "duration": duration,
+        "bitrate": bitrate,
     }))
 }
 

@@ -1,9 +1,13 @@
 .files-list {
     position: relative;
     flex: 1;
+    padding: 0.25rem;
     width: 100%;
     overflow-y: auto;
     height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
 }
 
 .files-list.video-view {}
@@ -45,14 +49,20 @@
     background-color: transparent;
     color: var(--font-color);
     border: 1px solid transparent;
+    border-radius: 5px;
     /* border-bottom: 1px dotted black; */
     cursor: pointer;
     transition: background-color 150ms;
     user-select: none;
+    width: 100%;
+    flex-shrink: 0;
+    overflow: hidden;
+    border: 1px solid rgba(128, 128, 128, 0.123);
+    background: rgba(128, 128, 128, 0.062);
 }
 
 .folder__list-item:nth-child(even) {
-    background-color: var(--file-bg-even);
+    /* background-color: var(--file-bg-even); */
 }
 
 .folder__list-item:hover {
@@ -74,6 +84,58 @@
 .folder__list-item.played .list-item__title {
     color: var(--active-color);
     font-weight: bold;
+}
+
+.audio-item__container>.list-item__title {
+    font-weight: 500;
+    font-size: 1.1rem;
+}
+
+.audio-item__container>.list-item__description {
+    opacity: 0.6;
+    max-width: 100%;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.audio-item__icon-container {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 5px;
+    background: var(--file-bg-even);
+}
+
+.audio-item__icon-container::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    mask-image: url(/src/assets/icons/audio.svg);
+    mask-size: 60%;
+    mask-position: center;
+    mask-repeat: no-repeat;
+    background: var(--font-color);
+    opacity: 0.5;
+    z-index: 1;
+}
+
+.audio-item__icon {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 2;
+}
+
+.audio-item__icon:not([src]),
+.audio-item__icon[src=""] {
+    display: none;
 }
 
 .folder__list-item[data-type="folder"] {

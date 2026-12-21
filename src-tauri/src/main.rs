@@ -713,6 +713,24 @@ fn queue_audio_path(path: String) {
 }
 
 #[cfg(target_os = "windows")]
+fn set_registry_string_if_changed(key: &RegKey, name: &str, value: &str) -> Result<bool, String> {
+    match key.get_value::<String, _>(name) {
+        Ok(current) if current == value => Ok(false),
+        Ok(_) => {
+            key.set_value(name, &value)
+                .map_err(|error| error.to_string())?;
+            Ok(true)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            key.set_value(name, &value)
+                .map_err(|error| error.to_string())?;
+            Ok(true)
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[cfg(target_os = "windows")]
 fn register_portable_audio_associations() -> Result<(), String> {
     const PROGRAM_ID: &str = "TestApp.Audio";
     const EXTENSIONS: [&str; 8] =
@@ -734,32 +752,36 @@ fn register_portable_audio_associations() -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     let (program, _) = classes.create_subkey(PROGRAM_ID)
         .map_err(|error| error.to_string())?;
-    program.set_value("", &"Аудіофайл")
-        .map_err(|error| error.to_string())?;
+    let mut changed = set_registry_string_if_changed(&program, "", "Аудіофайл")?;
 
     let (icon, _) = classes.create_subkey(format!(r"{}\DefaultIcon", PROGRAM_ID))
         .map_err(|error| error.to_string())?;
-    icon.set_value("", &format!("\"{}\",0", exe))
-        .map_err(|error| error.to_string())?;
+    changed |= set_registry_string_if_changed(&icon, "", &format!("\"{}\",0", exe))?;
 
     let (open_command, _) = classes.create_subkey(format!(r"{}\shell\open\command", PROGRAM_ID))
         .map_err(|error| error.to_string())?;
-    open_command.set_value("", &command)
-        .map_err(|error| error.to_string())?;
+    changed |= set_registry_string_if_changed(&open_command, "", &command)?;
 
     for extension in EXTENSIONS {
         let (extension_key, _) = classes.create_subkey(format!(".{}", extension))
             .map_err(|error| error.to_string())?;
-        extension_key.set_value("", &PROGRAM_ID)
-            .map_err(|error| error.to_string())?;
+        match extension_key.get_value::<String, _>("") {
+            Ok(current) if current == PROGRAM_ID => {}
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                changed |= set_registry_string_if_changed(&extension_key, "", PROGRAM_ID)?;
+            }
+            Err(error) => return Err(error.to_string()),
+        }
         let (open_with, _) = extension_key.create_subkey("OpenWithProgids")
             .map_err(|error| error.to_string())?;
-        open_with.set_value(PROGRAM_ID, &"")
-            .map_err(|error| error.to_string())?;
+        changed |= set_registry_string_if_changed(&open_with, PROGRAM_ID, "")?;
     }
 
-    unsafe {
-        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+    if changed {
+        unsafe {
+            SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+        }
     }
 
     Ok(())

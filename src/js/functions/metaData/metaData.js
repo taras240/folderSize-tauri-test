@@ -5,15 +5,30 @@ import { getFromMetaLibrary, pushToMetaLibrary } from '../../config.js';
 let hashes;
 let isWorking = false;
 let query = [];
+const metadataCache = new Map();
+const metadataRequests = new Map();
 export const getMetaData = async (file, { isVideo, isAudio } = {}) => {
     if (file.type === LIST_ITEM_TYPES.URL) return file;
     if (isAudio) {
+        const cacheKey = `${file.path}:${file.size ?? ""}:${file.modified ?? file.modifiedDate ?? ""}`;
+        if (metadataCache.has(cacheKey)) return metadataCache.get(cacheKey);
+        if (metadataRequests.has(cacheKey)) return metadataRequests.get(cacheKey);
+
+        const request = (async () => {
+            try {
+                const meta = await invoke("get_metadata", { path: file.path });
+                metadataCache.set(cacheKey, meta);
+                return meta;
+            } catch (e) {
+                console.log(e);
+                return {};
+            }
+        })();
+        metadataRequests.set(cacheKey, request);
         try {
-            const meta = await invoke("get_metadata", file);
-            return meta;
-        } catch (e) {
-            console.log(e);
-            return {};
+            return await request;
+        } finally {
+            metadataRequests.delete(cacheKey);
         }
     }
     if (isVideo) {

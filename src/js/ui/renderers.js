@@ -8,6 +8,9 @@ import { LIST_ITEM_TYPES } from "../enums/listItems.js";
 import { LIST_VIEW_TYPES } from "../enums/listViews.js";
 import { shuffle, sortBy, SORT_NAMES } from "../functions/filesSort.js";
 import { applyTranslations } from "../i18n.js";
+import { AudioElement } from "../elements/listItems/AudioItem.js";
+
+const METADATA_BATCH_SIZE = 10;
 
 export function showItems(ui, items) {
     ui.list.innerHTML = "";
@@ -146,7 +149,15 @@ export async function showAudio(ui, items) {
 
     ui.list.append(fragment);
     applyTranslations(ui.list);
-    await Promise.all(metadataItems.map(metadata => updateWithMeta(ui, metadata)));
+
+    const metadataRunId = (ui._audioMetadataRunId ?? 0) + 1;
+    ui._audioMetadataRunId = metadataRunId;
+    for (let index = 0; index < metadataItems.length; index += METADATA_BATCH_SIZE) {
+        if (ui._audioMetadataRunId !== metadataRunId) return;
+
+        const batch = metadataItems.slice(index, index + METADATA_BATCH_SIZE);
+        await Promise.all(batch.map(metadata => updateWithMeta(ui, metadata)));
+    }
 }
 
 export async function updateWithMeta(ui, { item, itemElement }) {
@@ -154,31 +165,13 @@ export async function updateWithMeta(ui, { item, itemElement }) {
     itemElement ??= ui.app.querySelector(`li[data-path="${CSS.escape(item.path)}"]`);
     if (!itemElement) return;
 
-    const { name, normalizedName, normalizedSize, modifiedDate } = item;
     const meta = await getMetaData(item, { isAudio: true });
+    if (!itemElement.isConnected) return;
     item.meta = meta;
-    const { artist, title, duration, bitrate } = meta;
-    const titleElement = itemElement.querySelector(".list-item__title");
-    if (!titleElement) return;
-
-    titleElement.innerText = artist && title
-        ? `${artist} - ${title}`
-        : `? ${normalizedName}`;
-    itemElement.querySelectorAll(".audio-badge").forEach(badge => badge.remove());
-
-    const badges = [
-        duration && formatSongDuration(duration),
-        bitrate && `${bitrate}kbps`,
-        normalizedSize,
-        modifiedDate,
-    ].filter(Boolean).map(text => itemBadge({
-        text,
-        classList: ["audio-badge"],
-    }));
-
-    itemElement.append(...badges);
-    titleElement.dataset.tooltipText = name;
-    if (itemElement.isConnected) applyTranslations(itemElement);
+    const replacement = AudioElement({ ...item, ...meta });
+    if (!replacement) return;
+    itemElement.replaceWith(replacement);
+    applyTranslations(replacement);
 }
 
 export function sortItems(ui, items) {

@@ -5432,6 +5432,7 @@ name = "test-app"
 version = "0.1.0"
 dependencies = [
  "audiotags",
+ "base64 0.22.1",
  "blake3",
  "encoding_rs",
  "once_cell",
