@@ -4,6 +4,7 @@ import { setMetaData } from "../../functions/metaData/metaData.js";
 import { ModalWindowElement } from "../windows/modalWindow.js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { t } from "../../i18n.js";
+import { invoke } from "@tauri-apps/api/core";
 
 export function TagEditorElement({ file, tags, element }) {
     let { title, artist, album, genre, year, track, comment } = tags;
@@ -11,7 +12,14 @@ export function TagEditorElement({ file, tags, element }) {
     artist ??= parsedArtist;
     title ??= parsedTitle;
 
-    const modalWindow = ModalWindowElement({
+    let modalWindow;
+    const closeWindow = () => {
+        modalWindow?.remove();
+        getCurrentWindow()?.close();
+        getCurrentWebview()?.close();
+    };
+
+    modalWindow = ModalWindowElement({
         title: t("metadata.title"),
         classList: ["metadata-modal"],
         id: "metadataModal",
@@ -64,6 +72,106 @@ export function TagEditorElement({ file, tags, element }) {
     `);
     modalWindow.querySelector(".modal-body")?.append(content);
 
+    const onlineSection = fromHtml(`
+        <div class="metadata-online">
+            <button class="modal-btn" id="searchMetadata" type="button">
+                ${t("metadata.searchOnline")}
+            </button>
+            <div class="metadata-status" id="metadataStatus"></div>
+            <div class="metadata-candidates" id="metadataCandidates"></div>
+        </div>
+    `);
+    content.append(onlineSection);
+
+    let selectedCoverUrl = null;
+    const searchButton = onlineSection.querySelector("#searchMetadata");
+    const candidatesContainer = onlineSection.querySelector("#metadataCandidates");
+    const statusElement = onlineSection.querySelector("#metadataStatus");
+
+    const setFieldValue = (id, value) => {
+        const input = modalWindow.querySelector(id);
+        if (input && value !== null && value !== undefined && value !== "") {
+            input.value = String(value);
+        }
+    };
+
+    const applyCandidate = (candidate) => {
+        setFieldValue("#metaTitle", candidate.title);
+        setFieldValue("#metaArtist", candidate.artist);
+        setFieldValue("#metaAlbum", candidate.album);
+        setFieldValue("#metaGenre", candidate.genre);
+        setFieldValue("#metaYear", candidate.year);
+        setFieldValue("#metaTrack", candidate.track);
+        selectedCoverUrl = candidate.cover_url ?? null;
+
+        candidatesContainer.querySelectorAll(".metadata-candidate").forEach(card => {
+            card.classList.toggle("selected", card.dataset.source === candidate.source
+                && card.dataset.title === (candidate.title ?? "")
+                && card.dataset.artist === (candidate.artist ?? ""));
+        });
+    };
+
+    searchButton.addEventListener("click", async () => {
+        searchButton.disabled = true;
+        statusElement.textContent = t("metadata.searching");
+        candidatesContainer.replaceChildren();
+
+        try {
+            const candidates = await invoke("lookup_online_metadata", {
+                path: file.path,
+                artist: modalWindow.querySelector("#metaArtist")?.value?.trim() || null,
+                title: modalWindow.querySelector("#metaTitle")?.value?.trim() || null,
+                filename: file.normalizedName || file.name || null,
+            });
+
+            if (!candidates.length) {
+                statusElement.textContent = t("metadata.noMatches");
+                return;
+            }
+
+            statusElement.textContent = t("metadata.matchesFound", { count: candidates.length });
+            candidates.forEach(candidate => {
+                const card = document.createElement("button");
+                card.type = "button";
+                card.className = "metadata-candidate";
+
+                if (candidate.cover_url) {
+                    const cover = document.createElement("img");
+                    cover.className = "metadata-candidate-cover";
+                    cover.src = candidate.cover_url;
+                    cover.alt = "";
+                    cover.loading = "lazy";
+                    card.append(cover);
+                }
+
+                const info = document.createElement("span");
+                info.className = "metadata-candidate-info";
+                const title = document.createElement("strong");
+                title.textContent = candidate.title ?? t("metadata.unknownTitle");
+                const artist = document.createElement("span");
+                artist.textContent = candidate.artist ?? t("metadata.unknownArtist");
+                const details = document.createElement("small");
+                const detailParts = [candidate.source];
+                if (candidate.album) detailParts.push(candidate.album);
+                if (candidate.year) detailParts.push(candidate.year);
+                if (candidate.track) detailParts.push(`${t("metadata.track")} ${candidate.track}`);
+                details.textContent = detailParts.join(" - ");
+                info.append(title, artist, details);
+                card.append(info);
+
+                card.dataset.source = candidate.source;
+                card.dataset.title = candidate.title ?? "";
+                card.dataset.artist = candidate.artist ?? "";
+                card.addEventListener("click", () => applyCandidate(candidate));
+                candidatesContainer.append(card);
+            });
+        } catch (error) {
+            statusElement.textContent = t("metadata.searchError", { error: String(error) });
+        } finally {
+            searchButton.disabled = false;
+        }
+    });
+
     const cancelButton = fromHtml(`
         <button class="modal-btn" id="cancelMetadata">
             ${t("metadata.cancel")}
@@ -75,13 +183,6 @@ export function TagEditorElement({ file, tags, element }) {
         </button>
     `);
     modalWindow.querySelector(".modal-footer")?.append(cancelButton, saveButton);
-    const closeWindow = () => {
-
-        modalWindow?.remove();
-        getCurrentWindow()?.close();
-        getCurrentWebview()?.close();
-    }
-
     const saveMetadata = async () => {
         const newTags = {
             title: modalWindow.querySelector("#metaTitle")?.value ?? "",
@@ -90,7 +191,8 @@ export function TagEditorElement({ file, tags, element }) {
             genre: modalWindow.querySelector("#metaGenre")?.value ?? "",
             year: modalWindow.querySelector("#metaYear")?.value ?? "",
             track: modalWindow.querySelector("#metaTrack")?.value ?? "",
-            comment: modalWindow.querySelector("#metaComment")?.value ?? ""
+            comment: modalWindow.querySelector("#metaComment")?.value ?? "",
+            coverUrl: selectedCoverUrl
         }
         const res = await setMetaData({ path: file.path, tags: newTags });
 

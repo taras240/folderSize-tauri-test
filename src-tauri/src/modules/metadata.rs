@@ -1,5 +1,5 @@
 use audiotags::Tag;
-use audiotags::{AudioTag, FlacTag, Id3v2Tag, Mp4Tag, TagType};
+use audiotags::{AudioTag, FlacTag, Id3v2Tag, MimeType, Mp4Tag, Picture, TagType};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::Value;
 use std::fs;
@@ -189,6 +189,34 @@ pub fn set_metadata(path: String, metadata: Value) -> Result<(), String> {
     if let Some(v) = get("year") {
         if let Ok(year) = v.parse::<i32>() {
             tag.set_year(year);
+        }
+    }
+
+    if let Some(url) = metadata
+        .get("coverUrl")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+    {
+        if let Ok(response) = reqwest::blocking::get(url) {
+            if let Ok(bytes) = response.bytes() {
+                let mime_type = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+                    Some(MimeType::Png)
+                } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+                    Some(MimeType::Jpeg)
+                } else if bytes.starts_with(b"GIF") {
+                    Some(MimeType::Gif)
+                } else if bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*") {
+                    Some(MimeType::Tiff)
+                } else if bytes.starts_with(b"BM") {
+                    Some(MimeType::Bmp)
+                } else {
+                    None
+                };
+                if let Some(mime_type) = mime_type {
+                    tag.set_album_cover(Picture::new(bytes.as_ref(), mime_type));
+                }
+            }
         }
     }
 

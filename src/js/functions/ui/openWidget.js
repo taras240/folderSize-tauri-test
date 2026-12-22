@@ -14,26 +14,19 @@ export function openWidget(widgetName, props) {
 async function openTagEditor({ file }) {
     await (await WebviewWindow.getByLabel(WIDGET_TYPES.tags))?.close();
     const language = ui.config.language ?? getSystemLanguage();
+    const filePayload = encodeURIComponent(JSON.stringify(file));
     const win = new WebviewWindow(WIDGET_TYPES.tags, {
-        url: `/widgets/widget.html?lang=${encodeURIComponent(language)}`,
+        url: `/widgets/widget.html?lang=${encodeURIComponent(language)}&file=${filePayload}`,
         title: t("widget.tagsEditor"),
-        decorations: false,
-        transparent: true,
+        decorations: true,
+        transparent: false,
         visible: false,
-        width: 300,
-        height: 400,
+        width: 520,
+        height: 680,
         resizable: false,
         maximizable: false,
         minimizable: false,
     });
-    win.once("widget-ready", async () => {
-        await win.emit("load-widget", {
-            type: WIDGET_TYPES.tags,
-            file,
-            language,
-        });
-    });
-
     win.once("tauri://error", (e) => {
         console.error(e);
     });

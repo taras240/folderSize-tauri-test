@@ -1,28 +1,41 @@
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 
-import { WIDGET_TYPES } from "/src/js/enums/widgetTypes.js";
 import { openTagEditor } from "/src/js/widgets/tagEditor/main.js";
 import { setLanguage } from "/src/js/i18n.js";
 
 const appWindow = getCurrentWindow();
-const webview = getCurrentWebview();
 
 const app = document.getElementById("app");
+app.innerHTML = "";
 
-webview.listen("load-widget", async (event) => {
-    const { type } = event.payload;
-    switch (type) {
-        case WIDGET_TYPES.tags:
-            const { file, language } = event.payload;
-            setLanguage(language);
-            await openTagEditor({ app, file });
-            await appWindow.show();
-            await appWindow.setFocus();
-            break;
-        default:
-            break;
-    }
-});
+const params = new URLSearchParams(window.location.search);
+const language = params.get("lang");
+const fileJson = params.get("file");
 
-webview.emit("widget-ready");
+if (language) setLanguage(language);
+
+try {
+    if (!fileJson) throw new Error("Не передано дані файлу");
+    const file = JSON.parse(fileJson);
+    await openTagEditor({ app, file });
+} catch (error) {
+    app.innerHTML = "";
+    const message = document.createElement("div");
+    message.textContent = String(error);
+    message.style.padding = "1rem";
+    app.append(message);
+}
+
+try {
+    await appWindow.setSize({
+        type: "Logical",
+        width: 520,
+        height: 680,
+    });
+    await appWindow.center();
+} catch (error) {
+    console.error("Не вдалося підготувати розмір і позицію вікна редактора тегів:", error);
+}
+
+await appWindow.show();
+await appWindow.setFocus();

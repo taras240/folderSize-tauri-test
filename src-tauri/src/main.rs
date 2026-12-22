@@ -810,7 +810,11 @@ fn main() {
                 let _ = window.set_focus();
             }
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&["tags"])
+                .build(),
+        )
         .plugin(tauri_plugin_store::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
             list_dir,
@@ -821,6 +825,7 @@ fn main() {
             delete_path_to_trash,
             fetch_site,
             download_file,
+            lookup_online_metadata,
             get_metadata,
             set_metadata,
             parse_env_path,
