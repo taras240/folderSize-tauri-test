@@ -22,7 +22,7 @@ const audioFileHtml = (item) => {
     const normalizedBitrate = bitrate ? `${bitrate} kbps` : null;
     const titleText = [artist, title].filter(Boolean).join(" - ") || normalizedName;
     const description = [
-        normalizedDuration,
+        // normalizedDuration,
         album,
         year,
         normalizedBitrate,
@@ -36,6 +36,10 @@ const audioFileHtml = (item) => {
         <div class="audio-item__container">
             <div class="list-item__column list-item__title">${titleText}</div>
             <div class="list-item__column list-item__description">${description.join(" · ")}</div>
+        </div>
+        <div class="list-item__space"></div>
+        <div class="audio-item__duration">
+            ${normalizedDuration}
         </div>
     `;
     // <div class="list-item__space"></div>

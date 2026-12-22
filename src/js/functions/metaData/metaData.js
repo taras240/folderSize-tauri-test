@@ -11,13 +11,15 @@ export const getMetaData = async (file, { isVideo, isAudio } = {}) => {
     if (file.type === LIST_ITEM_TYPES.URL) return file;
     if (isAudio) {
         const cacheKey = `${file.path}:${file.size ?? ""}:${file.modified ?? file.modifiedDate ?? ""}`;
-        if (metadataCache.has(cacheKey)) return metadataCache.get(cacheKey);
+        const cachedMeta = metadataCache.get(cacheKey);
+        if (cachedMeta?.duration != null) return cachedMeta;
+        metadataCache.delete(cacheKey);
         if (metadataRequests.has(cacheKey)) return metadataRequests.get(cacheKey);
 
         const request = (async () => {
             try {
                 const meta = await invoke("get_metadata", { path: file.path });
-                metadataCache.set(cacheKey, meta);
+                if (meta?.duration != null) metadataCache.set(cacheKey, meta);
                 return meta;
             } catch (e) {
                 console.log(e);

@@ -17,7 +17,7 @@ fn read_audio_info(path: &str) -> (Option<f64>, Option<u32>) {
 
     let mut hint = Hint::new();
     if let Some(extension) = Path::new(path).extension().and_then(|ext| ext.to_str()) {
-        hint.with_extension(extension);
+        hint.with_extension(&extension.to_ascii_lowercase());
     }
 
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
@@ -31,9 +31,21 @@ fn read_audio_info(path: &str) -> (Option<f64>, Option<u32>) {
         Err(_) => return (None, None),
     };
 
-    let track = match probed.format.tracks().iter().find(|track| {
-        track.codec_params.codec != symphonia::core::codecs::CODEC_TYPE_NULL
-    }) {
+    let tracks = probed.format.tracks();
+    let track = match tracks
+        .iter()
+        .find(|track| {
+            track.codec_params.sample_rate.is_some()
+                && track.codec_params.time_base.is_some()
+                && track.codec_params.n_frames.is_some()
+        })
+        .or_else(|| {
+            tracks.iter().find(|track| {
+                track.codec_params.time_base.is_some() && track.codec_params.n_frames.is_some()
+            })
+        })
+        .or_else(|| tracks.iter().find(|track| track.codec_params.sample_rate.is_some()))
+    {
         Some(track) => track,
         None => return (None, None),
     };
@@ -66,25 +78,40 @@ fn read_audio_info(path: &str) -> (Option<f64>, Option<u32>) {
 
 #[tauri::command]
 pub fn get_metadata(path: String) -> Result<serde_json::Value, String> {
-    let tag = Tag::new()
-        .read_from_path(&path)
-        .map_err(|e| e.to_string())?;
-
     let (duration, bitrate) = read_audio_info(&path);
 
-    let cover = tag.album_cover().map(|picture| {
-        let mime_type: &str = picture.mime_type.into();
-        format!("data:{mime_type};base64,{}", STANDARD.encode(picture.data))
-    });
+    let (title, artist, album, genre, year, track, comment, cover) =
+        match Tag::new().read_from_path(&path) {
+            Ok(tag) => {
+                let cover = tag.album_cover().map(|picture| {
+                    let mime_type: &str = picture.mime_type.into();
+                    format!("data:{mime_type};base64,{}", STANDARD.encode(picture.data))
+                });
+                (
+                    tag.title().map(str::to_owned),
+                    tag.artist().map(str::to_owned),
+                    tag.album_title().map(str::to_owned),
+                    tag.genre().map(str::to_owned),
+                    tag.year(),
+                    tag.track_number(),
+                    tag.comment().map(str::to_owned),
+                    cover,
+                )
+            }
+            Err(error) => {
+                eprintln!("Failed to read audio tags: {error}");
+                (None, None, None, None, None, None, None, None)
+            }
+        };
 
     Ok(serde_json::json!({
-        "title": tag.title(),
-        "artist": tag.artist(),
-        "album": tag.album_title(),
-        "genre": tag.genre(),
-        "year": tag.year(),
-        "track": tag.track_number(),
-        "comment": tag.comment(),
+        "title": title,
+        "artist": artist,
+        "album": album,
+        "genre": genre,
+        "year": year,
+        "track": track,
+        "comment": comment,
         "cover": cover,
         "duration": duration,
         "bitrate": bitrate,
