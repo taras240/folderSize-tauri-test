@@ -604,6 +604,81 @@ fn delete_path(path: String, permanent: bool) -> Result<(), String> {
 
     Ok(())
 }
+
+#[tauri::command]
+fn move_file(source_path: String, target_path: String) -> Result<(), String> {
+    let source_path = fs::canonicalize(source_path).map_err(|e| e.to_string())?;
+    let target_path = fs::canonicalize(target_path).map_err(|e| e.to_string())?;
+
+    if !source_path.is_file() {
+        return Err("Шлях джерела не є файлом".into());
+    }
+    if !target_path.is_dir() {
+        return Err("Шлях призначення не є папкою".into());
+    }
+    if source_path.parent() == Some(target_path.as_path()) {
+        return Ok(());
+    }
+
+    let file_name = source_path
+        .file_name()
+        .ok_or_else(|| "Не вдалося визначити ім'я файлу".to_string())?;
+    let destination_path = target_path.join(file_name);
+    if destination_path.exists() {
+        return Err(format!(
+            "Файл уже існує в папці призначення: {}",
+            destination_path.display()
+        ));
+    }
+
+    let shell_path = |path: &Path| {
+        let path = path.to_string_lossy();
+        path.strip_prefix(r"\\?\").map_or_else(
+            || path.to_string(),
+            |path| {
+                path.strip_prefix("UNC\\")
+                    .map_or_else(|| path.to_string(), |path| format!(r"\\{}", path))
+            },
+        )
+    };
+
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+            .ok()
+            .map_err(|e| e.to_string())?;
+
+        let result = (|| -> windows::core::Result<()> {
+            let file_op: IFileOperation =
+                CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER)?;
+            let source_path = shell_path(&source_path);
+            let target_path = shell_path(&target_path);
+            let source: IShellItem =
+                SHCreateItemFromParsingName(&HSTRING::from(source_path), None)?;
+            let destination: IShellItem =
+                SHCreateItemFromParsingName(&HSTRING::from(target_path), None)?;
+
+            file_op.MoveItem(&source, &destination, None, None)?;
+            file_op.PerformOperations()?;
+            Ok(())
+        })();
+
+        CoUninitialize();
+        if let Err(error) = result {
+            if source_path.exists() && !destination_path.exists() {
+                fs::rename(&source_path, &destination_path).map_err(|rename_error| {
+                    format!(
+                        "Windows Shell: {error}; стандартне переміщення: {rename_error}"
+                    )
+                })?;
+            } else {
+                return Err(error.to_string());
+            }
+        }
+    }
+
+    Ok(())
+}
+
 #[tauri::command]
 fn delete_path_to_trash(path: String) -> Result<(), String> {
     let path = Path::new(&path);
@@ -822,6 +897,7 @@ fn main() {
             get_file_details,
             list_disks,
             delete_path,
+            move_file,
             delete_path_to_trash,
             fetch_site,
             download_file,

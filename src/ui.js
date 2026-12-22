@@ -408,7 +408,7 @@ export class UI {
 
         const clearDropTargets = () => {
             this.sidebar.querySelectorAll(".sidebar-playlist, .sidebar-path").forEach(element => {
-                element.classList.remove("drop-before", "drop-after", "track-drop-target");
+                element.classList.remove("drop-before", "drop-after", "track-drop-target", "file-drop-target");
             });
             this.list.querySelectorAll(".draggable-track").forEach(element => {
                 element.classList.remove("track-order-before", "track-order-after");
@@ -451,6 +451,20 @@ export class UI {
                 return;
             }
 
+            const file = target?.closest(".draggable-file");
+            if (file) {
+                dragState = {
+                    kind: file.classList.contains("draggable-track") ? "track" : "file",
+                    path: file.dataset.path,
+                    source: file,
+                    pointerId: event.pointerId,
+                    startX: event.clientX,
+                    startY: event.clientY,
+                    active: false
+                };
+                return;
+            }
+
             const track = target?.closest(".draggable-track");
             const path = track?.dataset.path;
             if (!path || /^https?:\/\//i.test(path)) return;
@@ -476,7 +490,7 @@ export class UI {
                 dragState.ghost = document.createElement("div");
                 dragState.ghost.className = "playlist-drag-ghost";
                 dragState.ghost.setAttribute("aria-hidden", "true");
-                const name = dragState.kind === "track"
+                const name = dragState.kind === "track" || dragState.kind === "file"
                     ? dragState.source.dataset.name ?? dragState.path.split(/[\\/]/).pop()
                     : dragState.kind === "folder"
                         ? dragState.source.textContent.trim()
@@ -486,6 +500,8 @@ export class UI {
                         ? "playlist.draggingTrack"
                         : dragState.kind === "folder"
                             ? "sidebar.draggingFolder"
+                            : dragState.kind === "file"
+                                ? "sidebar.draggingFile"
                             : "playlist.draggingPlaylist",
                     { name }
                 );
@@ -517,6 +533,8 @@ export class UI {
                     ? "drop-before"
                     : "drop-after";
                 folder.classList.add(position);
+            } else if ((dragState.kind === "file" || dragState.kind === "track") && folder) {
+                folder.classList.add("file-drop-target");
             }
         });
 
@@ -545,7 +563,12 @@ export class UI {
                 this.app.releasePointerCapture(event.pointerId);
             }
 
-            if (state.kind === "track") {
+            if ((state.kind === "file" || state.kind === "track") && folder) {
+                await this.moveFileToFolder({
+                    sourcePath: state.path,
+                    targetPath: folder.dataset.path
+                });
+            } else if (state.kind === "track") {
                 if (playlist) {
                     await this.addTrackToPlaylist({
                         trackPath: state.path,
@@ -591,6 +614,27 @@ export class UI {
             event.stopImmediatePropagation();
             clickSuppression = [];
         }, true);
+    }
+
+    async moveFileToFolder({ sourcePath, targetPath }) {
+        try {
+            await invoke("move_file", { sourcePath, targetPath });
+            this.updateStatus({
+                statusState: STATUS_STATES.ok,
+                message: t("sidebar.fileMoved")
+            });
+            if (this.activePlaylistName || this.curPath === GO_TO_DIRECTIONS.web_search) {
+                this.items = (this.items ?? []).filter(item => item.path !== sourcePath);
+                this.showItems(this.items);
+            } else {
+                await this.openFolder(this.curPath);
+            }
+        } catch (error) {
+            this.updateStatus({
+                statusState: STATUS_STATES.error,
+                message: t("sidebar.fileMoveError", { error })
+            });
+        }
     }
 
     async reorderSidebarFolders({ sourcePath, targetPath, position }) {

@@ -51,6 +51,7 @@ export const AudioElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
     const element = document.createElement("li");
     element.dataset.type = LIST_ITEM_TYPES.FILE;
     element.classList.add("folder__list-item");
+    element.classList.add("draggable-file");
     element.dataset.name = name;
     element.dataset.path = path;
     element.dataset.size = size;

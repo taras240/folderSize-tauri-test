@@ -25,7 +25,7 @@ export const VideoElement = (item) => {
     const { name, size, modified, readonly, hidden, path, fileType } = item;
     const li = document.createElement("li");
     li.dataset.type = LIST_ITEM_TYPES.VIDEO;
-    li.classList.add("folder__list-item", "video-item");
+    li.classList.add("folder__list-item", "video-item", "draggable-file");
     li.dataset.name = name;
     li.dataset.path = path;
     li.dataset.size = size;

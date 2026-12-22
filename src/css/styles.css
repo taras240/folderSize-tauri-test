@@ -326,7 +326,8 @@ input.header-control {
 
 .sidebar-playlist,
 .sidebar-path,
-.draggable-track {
+.draggable-track,
+.draggable-file {
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -334,7 +335,8 @@ input.header-control {
 
 .sidebar-playlist.is-dragging,
 .sidebar-path.is-dragging,
-.draggable-track.is-dragging {
+.draggable-track.is-dragging,
+.draggable-file.is-dragging {
   opacity: 0.45;
 }
 
@@ -349,6 +351,11 @@ input.header-control {
 }
 
 .sidebar-playlist.track-drop-target {
+  background: var(--selection-color);
+  outline: 1px solid var(--active-color);
+}
+
+.sidebar-path.file-drop-target {
   background: var(--selection-color);
   outline: 1px solid var(--active-color);
 }
