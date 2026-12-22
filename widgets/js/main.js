@@ -10,19 +10,15 @@ const webview = getCurrentWebview();
 
 const app = document.getElementById("app");
 
-await appWindow.setEffects({
-    effects: ['mica'],//'acrylic'
-    state: 'active'
-});
-
-await appWindow.setTheme('light');
-webview.listen("load-widget", (event) => {
+webview.listen("load-widget", async (event) => {
     const { type } = event.payload;
     switch (type) {
         case WIDGET_TYPES.tags:
             const { file, language } = event.payload;
             setLanguage(language);
-            openTagEditor({ app, file });
+            await openTagEditor({ app, file });
+            await appWindow.show();
+            await appWindow.setFocus();
             break;
         default:
             break;

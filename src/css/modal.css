@@ -88,7 +88,8 @@
     border-radius: 3px;
     line-height: 0.9em;
     min-width: 5rem;
-    background: white;
+    background: var(--main-color);
+    color: var(--font-color);
     transition: 150ms;
 }
 

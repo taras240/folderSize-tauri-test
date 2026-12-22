@@ -8,7 +8,7 @@ await appWindow.setEffects({
     effects: ['mica'],//'acrylic','mica'
     state: 'active'
 });
-await appWindow.setTheme('light');
+// await appWindow.setTheme('light');
 let originalSize = null;
 let isResizing = false;
 // invoke("youtube_audio_url", { videoUrl: "https://www.youtube.com/watch?v=_lvcoAKcvMQ" }).then(r => console.log(r));
