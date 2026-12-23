@@ -13,6 +13,7 @@ import { AudioElement } from "../elements/listItems/AudioItem.js";
 const METADATA_BATCH_SIZE = 10;
 
 export function showItems(ui, items) {
+    ui.clearSelection();
     ui.list.innerHTML = "";
 
     switch (ui.listViewType) {

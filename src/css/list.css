@@ -133,6 +133,32 @@
     z-index: 2;
 }
 
+.audio-item__play-button {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: rgba(0, 0, 0, 0.5);
+    color: white;
+    opacity: 0;
+    transition: opacity 150ms, background-color 150ms;
+}
+
+li:hover .audio-item__play-button,
+.audio-item__play-button:focus-visible {
+    opacity: 1;
+}
+
+.audio-item__play-button .svg-icon {
+    background: var(--font-color);
+    height: 100%;
+    mask-size: 70%;
+}
+
 .audio-item__icon:not([src]),
 .audio-item__icon[src=""] {
     display: none;

@@ -54,14 +54,10 @@ export const AudioUriElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
         dwnButton.addEventListener("click", () => { })
     })
     li.append(dwnButton);
-    li.addEventListener("click", async (event) => {
+    li.addEventListener("dblclick", async (event) => {
         if (!item.url && item.ytUrl) {
             await getYTAudioUrl(item);
         }
-        ui.startPlayer(item);
-    });
-    li.addEventListener("dblclick", async (event) => {
-        console.log(isAudio(item), item);
         ui.startPlayer(item);
     });
     return li;

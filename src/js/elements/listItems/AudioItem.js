@@ -32,6 +32,9 @@ const audioFileHtml = (item) => {
     return `
         <div class="audio-item__icon-container">
             <img class="audio-item__icon">
+            <button type="button" class="audio-item__play-button" aria-label="Play track">
+                <i class="svg-icon play_audio-icon"></i>
+            </button>
         </div>
         <div class="audio-item__container">
             <div class="list-item__column list-item__title">${titleText}</div>
@@ -57,28 +60,45 @@ export const AudioElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
     element.dataset.size = size;
     element.classList.add("draggable-track");
     element.innerHTML = audioFileHtml(item);
+    element.dataset.i18nTooltip = "playlist.dragTrackHint";
     const coverElement = element.querySelector(".audio-item__icon");
     if (cover && coverElement) {
         coverElement.src = cover;
         coverElement.alt = "";
         coverElement.addEventListener("error", () => coverElement.remove());
     }
-    element.addEventListener("click", async (event) => {
-        ui.clearSelection();
-        if (event.target.closest(".delete-button")) {
-            event.stopPropagation();
-            await deletePath({ path, onDeleted: () => element.remove() });
+    const playButton = element.querySelector(".audio-item__play-button");
+    playButton?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (event.detail > 1) return;
+        const currentTrack = ui.player.getCurrentlyPlayed();
+        const isCurrentTrack = currentTrack?.path === item.path;
+        if (isCurrentTrack && !ui.player.audio.paused) {
+            ui.player.pause();
         }
         else {
             ui.startPlayer(item);
         }
     });
+    element.addEventListener("click", async (event) => {
+        if (event.target.closest(".delete-button")) {
+            event.stopPropagation();
+            await deletePath({ path, onDeleted: () => element.remove() });
+        }
+    });
     element.addEventListener("dblclick", async (event) => {
-        console.log(isAudio(item), item);
-        ui.startPlayer(item);
+        if (!event.target.closest(".audio-item__play-button")) {
+            ui.startPlayer(item);
+        }
     });
 
     item.element = element;
+    const currentTrack = ui.player.getCurrentlyPlayed();
+    const isPlaying = !ui.player.audio.paused && currentTrack?.path === path;
+    const playIcon = playButton?.querySelector(".svg-icon");
+    playIcon?.classList.toggle("play_audio-icon", !isPlaying);
+    playIcon?.classList.toggle("pause_audio-icon", isPlaying);
+    playButton?.setAttribute("aria-label", isPlaying ? "Pause track" : "Play track");
     return element;
 }
 

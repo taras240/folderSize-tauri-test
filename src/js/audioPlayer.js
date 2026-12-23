@@ -195,6 +195,10 @@ export class Player {
         this.spectrumAnimationFrame = requestAnimationFrame(() => this.drawSpectrum());
     }
     addEvents() {
+        ["play", "pause", "ended"].forEach(eventName => {
+            this.audio.addEventListener(eventName, () => ui.updateAudioItemPlayButtons());
+        });
+
         const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
         const onMouseOverProgress = (event, progressFunc) => {
             const container = event.currentTarget;
@@ -451,6 +455,7 @@ export class Player {
         // ui.removeActiveFile(this.playlist[this.playlistIndex]);
         this.audio.pause();
         this.isPlayed = false;
+        ui.updateAudioItemPlayButtons();
         this.updatePlayerData(this.getCurrentlyPlayed(), false)
     }
     stop() {
@@ -459,6 +464,7 @@ export class Player {
         this.isPlayed = false;
         this.updateProgressInterval && clearInterval(this.updateProgressInterval);
         ui.removeActiveFile(this.playlist[this.playlistIndex]);
+        ui.updateAudioItemPlayButtons();
 
     }
     playPrevious() {

@@ -41,8 +41,8 @@ export const FileElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
     li.classList.add("draggable-file");
     if (isAudio(item)) {
         li.classList.add("draggable-track");
-        li.dataset.i18nTooltip = "playlist.dragTrackHint";
     }
+    li.dataset.i18nTooltip = isAudio(item) ? "playlist.dragTrackHint" : "sidebar.fileDragHint";
     li.innerHTML = normalizeHtml(fileHtml(item));
 
     li.addEventListener("click", async (event) => {
@@ -50,14 +50,8 @@ export const FileElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
             event.stopPropagation();
             await deletePath({ path, onDeleted: () => li.remove() });
         }
-        else {
-            if (isAudio(item)) {
-                ui.startPlayer(item);
-            }
-        }
     });
     li.addEventListener("dblclick", async (event) => {
-        console.log(isAudio(item), item)
         if (isAudio(item)) {
             ui.startPlayer(item);
         }
