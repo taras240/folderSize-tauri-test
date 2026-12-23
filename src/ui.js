@@ -102,6 +102,7 @@ export class UI {
         this.path = this.header.querySelector("#path");
         this.listContainer = this.app.querySelector(".app-content");
         this.list = this.app.querySelector("#app-list");
+        this.listLocation = this.app.querySelector("#list-location");
 
         this.sidebar = this.app.querySelector("#app-sidebar");
         this.status = this.app.querySelector("#status-line");
@@ -297,6 +298,7 @@ export class UI {
                         await this.refreshPlaylists();
                         if (this.activePlaylistName === name) {
                             this.activePlaylistName = null;
+                            this.updateListLocation();
                             this.items = [];
                             this.showItems([]);
                         }
@@ -991,7 +993,10 @@ export class UI {
                 this.config.playlistOrder = (this.config.playlistOrder ?? []).map(playlistName =>
                     playlistName === name ? playlist.name : playlistName
                 );
-                if (this.activePlaylistName === name) this.activePlaylistName = playlist.name;
+                if (this.activePlaylistName === name) {
+                    this.activePlaylistName = playlist.name;
+                    this.updateListLocation();
+                }
                 await saveSettingProperty({ property: "playlistOrder", value: this.config.playlistOrder });
                 modal.remove();
                 await this.refreshPlaylists();
@@ -1027,6 +1032,7 @@ export class UI {
             }));
 
             this.activePlaylistName = name;
+            this.updateListLocation();
             this.items = tracks;
             this.showItems(tracks);
         } catch (error) {
@@ -1034,6 +1040,18 @@ export class UI {
                 statusState: STATUS_STATES.error,
                 message: t("playlist.openError", { name, error })
             });
+        }
+    }
+
+    updateListLocation(path = this.curPath) {
+        if (this.activePlaylistName) {
+            this.listLocation.textContent = t("list.location.playlist", { name: this.activePlaylistName });
+        } else if (path === GO_TO_DIRECTIONS.home) {
+            this.listLocation.textContent = t("list.location.home");
+        } else if (path === GO_TO_DIRECTIONS.web_search) {
+            this.listLocation.textContent = t("list.location.webSearch");
+        } else {
+            this.listLocation.textContent = t("list.location.folder", { path });
         }
     }
 

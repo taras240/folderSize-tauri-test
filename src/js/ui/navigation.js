@@ -29,9 +29,10 @@ export async function goto(ui, path, items = []) {
 
 export async function openFolder(ui, path = GO_TO_DIRECTIONS.home, isFullFolder = false) {
     ui.activePlaylistName = null;
+    ui.updateListLocation(path);
     const requestId = ++ui.navigationRequestId;
     ui.path.value = path;
-    await ui.appWindow.setTitle(`[ ${path} ]`);
+    await ui.appWindow.setTitle("Folder Play");
     ui.toggleLoadingScreen({ show: isFullFolder });
 
     try {
@@ -59,8 +60,9 @@ export async function openFolder(ui, path = GO_TO_DIRECTIONS.home, isFullFolder 
 export function openWeb(ui, items = []) {
     ui.activePlaylistName = null;
     ui.curPath = GO_TO_DIRECTIONS.web_search;
+    ui.updateListLocation();
     ui.path.value = "WEB SEARCH";
-    ui.appWindow.setTitle("WEB SEARCH");
+    ui.appWindow.setTitle("Folder Play");
     ui.showItems(items);
 }
 
