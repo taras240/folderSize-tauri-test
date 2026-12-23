@@ -76,6 +76,28 @@ fn read_audio_info(path: &str) -> (Option<f64>, Option<u32>) {
     (duration, bitrate)
 }
 
+const MAX_COVER_DIMENSION: usize = 1500;
+
+fn should_return_cover(width: usize, height: usize) -> bool {
+    width <= MAX_COVER_DIMENSION && height <= MAX_COVER_DIMENSION
+}
+
+fn cover_data_url(data: &[u8], mime_type: MimeType) -> Option<String> {
+    let dimensions = match imagesize::blob_size(data) {
+        Ok(dimensions) => dimensions,
+        Err(error) => {
+            eprintln!("Failed to read audio cover dimensions: {error}");
+            return None;
+        }
+    };
+    if !should_return_cover(dimensions.width, dimensions.height) {
+        return None;
+    }
+
+    let mime_type: &str = mime_type.into();
+    Some(format!("data:{mime_type};base64,{}", STANDARD.encode(data)))
+}
+
 #[tauri::command]
 pub fn get_metadata(path: String) -> Result<serde_json::Value, String> {
     let (duration, bitrate) = read_audio_info(&path);
@@ -83,10 +105,9 @@ pub fn get_metadata(path: String) -> Result<serde_json::Value, String> {
     let (title, artist, album, genre, year, track, comment, cover) =
         match Tag::new().read_from_path(&path) {
             Ok(tag) => {
-                let cover = tag.album_cover().map(|picture| {
-                    let mime_type: &str = picture.mime_type.into();
-                    format!("data:{mime_type};base64,{}", STANDARD.encode(picture.data))
-                });
+                let cover = tag
+                    .album_cover()
+                    .and_then(|picture| cover_data_url(picture.data, picture.mime_type));
                 (
                     tag.title().map(str::to_owned),
                     tag.artist().map(str::to_owned),
@@ -116,6 +137,23 @@ pub fn get_metadata(path: String) -> Result<serde_json::Value, String> {
         "duration": duration,
         "bitrate": bitrate,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_return_cover;
+
+    #[test]
+    fn covers_up_to_1500_pixels_per_dimension_are_allowed() {
+        assert!(should_return_cover(1500, 1500));
+        assert!(should_return_cover(1200, 1500));
+    }
+
+    #[test]
+    fn covers_over_1500_pixels_in_either_dimension_are_omitted() {
+        assert!(!should_return_cover(1501, 1500));
+        assert!(!should_return_cover(1500, 1501));
+    }
 }
 
 fn guess_tag_type(path: &str) -> TagType {
