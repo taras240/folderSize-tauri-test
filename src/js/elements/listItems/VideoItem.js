@@ -29,8 +29,7 @@ export const VideoElement = (item) => {
     li.dataset.name = name;
     li.dataset.path = path;
     li.dataset.size = size;
-    li.dataset.tooltipText = path;
-    li.dataset.i18nTooltip = "sidebar.fileDragHint";
+    li.dataset.i18nTitle = "sidebar.fileDragHint";
     li.innerHTML = videoHtml(item);
     li.addEventListener("click", async (event) => {
         if (event.target.closest(".delete-button")) {

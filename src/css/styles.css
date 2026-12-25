@@ -28,8 +28,6 @@
   --folder-bg-even: rgba(251, 255, 182, 0.6);
   --file-bg-even: rgba(109, 109, 109, 0.1);
   --shadow-color: rgba(115, 115, 115, 0.2);
-  --tooltip-border: rgba(0, 0, 0, 0.12);
-  --tooltip-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
   /* --main-color: #ffffff;
   --font-color: rgb(24, 24, 24);
   --accent-color: rgb(15, 108, 189);
@@ -91,7 +89,7 @@ body {
   width: 100%;
 }
 
-.app > * {
+.app>* {
   position: relative;
   z-index: 1;
 }
@@ -191,7 +189,7 @@ input.header-control {
 
 .search-input::placeholder {
   text-transform: capitalize;
-  text-align: center;
+  text-align: left;
 }
 
 .status-line {
@@ -264,7 +262,8 @@ input.header-control {
   align-items: center;
 }
 
-.sidebar-create-playlist {
+.sidebar-create-playlist,
+.sidebar-now-playing {
   border: 0;
   background: transparent;
   color: var(--font-color);
@@ -273,7 +272,8 @@ input.header-control {
   font: inherit;
 }
 
-.sidebar-create-playlist:hover {
+.sidebar-create-playlist:hover,
+.sidebar-now-playing:hover {
   background: var(--hover-button-background);
 }
 
@@ -442,39 +442,14 @@ audio {
   background: transparent;
 }
 
-.ui-tooltip,
 .control__progressbar-hint {
   padding: 0.3rem 0.55rem;
-  border: 1px solid var(--tooltip-border);
+  border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 0.35rem;
   background: #fff;
   color: #202020;
-  box-shadow: var(--tooltip-shadow);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
   font: 400 0.8rem/1.35 "Segoe UI", system-ui, sans-serif;
   white-space: nowrap;
   pointer-events: none;
-}
-
-.ui-tooltip {
-  position: fixed;
-  z-index: 2147483647;
-  left: 0;
-  top: 0;
-  max-width: calc(100vw - 1rem);
-  transform: translateX(-50%);
-  overflow-wrap: anywhere;
-  white-space: normal;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 120ms ease, visibility 0s linear 120ms;
-}
-
-.ui-tooltip.is-visible {
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 0s;
-}
-
-.search-input-tooltip {
-  display: flex;
 }

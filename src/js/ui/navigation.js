@@ -29,6 +29,7 @@ export async function goto(ui, path, items = []) {
 
 export async function openFolder(ui, path = GO_TO_DIRECTIONS.home, isFullFolder = false) {
     ui.activePlaylistName = null;
+    ui.isNowPlayingView = false;
     ui.updateListLocation(path);
     const requestId = ++ui.navigationRequestId;
     ui.path.value = path;
@@ -59,6 +60,7 @@ export async function openFolder(ui, path = GO_TO_DIRECTIONS.home, isFullFolder 
 
 export function openWeb(ui, items = []) {
     ui.activePlaylistName = null;
+    ui.isNowPlayingView = false;
     ui.curPath = GO_TO_DIRECTIONS.web_search;
     ui.updateListLocation();
     ui.path.value = "WEB SEARCH";

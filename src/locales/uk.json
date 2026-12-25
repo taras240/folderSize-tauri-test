@@ -75,6 +75,8 @@
   "playlist.openError": "Не вдалося відкрити плейлист «{name}»: {error}",
   "playlist.updateError": "Не вдалося змінити плейлист: {error}",
   "playlist.loadError": "Не вдалося завантажити плейлисти: {error}",
+  "playlist.nowPlaying": "Відтворюється",
+  "playlist.nowPlayingHint": "Поточний список відтворення (не можна змінювати, перейменовувати чи видаляти)",
   "metadata.title": "Редагувати метадані",
   "metadata.titleField": "Назва",
   "metadata.artist": "Виконавець",

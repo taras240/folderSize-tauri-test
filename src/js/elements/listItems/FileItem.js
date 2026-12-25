@@ -42,7 +42,7 @@ export const FileElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
     if (isAudio(item)) {
         li.classList.add("draggable-track");
     }
-    li.dataset.i18nTooltip = isAudio(item) ? "playlist.dragTrackHint" : "sidebar.fileDragHint";
+    li.dataset.i18nTitle = isAudio(item) ? "playlist.dragTrackHint" : "sidebar.fileDragHint";
     li.innerHTML = normalizeHtml(fileHtml(item));
 
     li.addEventListener("click", async (event) => {

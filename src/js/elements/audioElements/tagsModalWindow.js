@@ -8,9 +8,13 @@ import { invoke } from "@tauri-apps/api/core";
 
 export function TagEditorElement({ file, tags, element }) {
     let { title, artist, album, genre, year, track, comment } = tags;
-    const [parsedArtist, parsedTitle] = file.normalizedName?.split(" - ");
-    artist ??= parsedArtist;
-    title ??= parsedTitle;
+    const nameParts = file.normalizedName?.split(/\s[-–—]\s/) ?? [];
+    const parsedArtist = nameParts.length >= 2 ? nameParts[0].trim() : null;
+    const parsedTitle = nameParts.length >= 2
+        ? nameParts.slice(1).join(" - ").trim()
+        : (nameParts[0]?.trim() || null);
+    artist ||= parsedArtist;
+    title ||= parsedTitle;
 
     let modalWindow;
     const closeWindow = () => {
@@ -122,6 +126,7 @@ export function TagEditorElement({ file, tags, element }) {
                 artist: modalWindow.querySelector("#metaArtist")?.value?.trim() || null,
                 title: modalWindow.querySelector("#metaTitle")?.value?.trim() || null,
                 filename: file.normalizedName || file.name || null,
+                duration: tags.duration ?? null,
             });
 
             if (!candidates.length) {
@@ -197,7 +202,7 @@ export function TagEditorElement({ file, tags, element }) {
         const res = await setMetaData({ path: file.path, tags: newTags });
 
         if (!res) {
-            getCurrentWebview().emit("save-tags", {
+            await getCurrentWebview().emit("save-tags", {
                 file
             });
             closeWindow();

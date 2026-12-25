@@ -3,7 +3,7 @@ import { statusLine } from "./js/elements/controls.js";
 import { GO_TO_DIRECTIONS } from "./js/enums/gotoDirections.js";
 import { isAudio, isVideo } from "./js/functions/fileFormats.js";
 import { fromHtml } from "./js/functions/html.js";
-import { deletePath, doSizeCache, getDrives, getFolderItems } from "./js/functions/listFuncs.js";
+import { deletePath, doSizeCache, getDrives, getFolderItems, isSamePath } from "./js/functions/listFuncs.js";
 import { getMetaData } from "./js/functions/metaData/metaData.js";
 import { headerElement } from "./js/elements/header.js";
 import { mainList } from "./js/elements/list.js";
@@ -41,6 +41,8 @@ export class UI {
     forwardHistory = [];
     pathHistory = [];
     activePlaylistName = null;
+    isNowPlayingView = false;
+    nowPlayingTracks = [];
     curPath = GO_TO_DIRECTIONS.home;
     constructor() {
         this.app = document.getElementById("app");
@@ -84,7 +86,8 @@ export class UI {
         const sidebarItems = this.config.sidebarItems;
         const sidebar = SidebarElement({
             sidebarItems,
-            activeView: this.sidebarView ?? "folders"
+            activeView: this.sidebarView ?? "folders",
+            nowPlayingCount: this.nowPlayingTracks.length
         })
 
         mainContent.append(sidebar, mainList());
@@ -109,6 +112,14 @@ export class UI {
         this.audio = this.app.querySelector("#audio-player");
 
     }
+    renderSidebar() {
+        updateSidebar({
+            sidebar: this.sidebar,
+            sidebarItems: this.config.sidebarItems,
+            activeView: this.sidebarView,
+            nowPlayingCount: this.nowPlayingTracks.length
+        });
+    }
     pinToSidebar({ paths = [] }) {
         const pathItems = paths.map(path => ({
             path,
@@ -124,7 +135,7 @@ export class UI {
             .sort((a, b) => a.displayOrder - b.displayOrder)
             .map((item, index) => ({ ...item, displayOrder: index }));
         this.config.sidebarItems.folders = pinedFolders;
-        updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems, activeView: this.sidebarView });
+        this.renderSidebar();
         saveSettingProperty({ property: "sidebarItems", value: this.config.sidebarItems });
     }
     unpinFromSidebar({ paths = [] }) {
@@ -135,7 +146,7 @@ export class UI {
 
         this.config.sidebarItems.folders = pinedFolders;
 
-        updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems, activeView: this.sidebarView });
+        this.renderSidebar();
         saveSettingProperty({ property: "sidebarItems", value: this.config.sidebarItems });
     }
     toggleSidebar() {
@@ -176,12 +187,8 @@ export class UI {
             try {
                 playlistItems = await Promise.all(playlists.map(async playlist => {
                     const paths = await invoke("read_playlist", { name: playlist.name });
-                    const normalizePath = path => path
-                        .replace(/^\\\\\?\\/, "")
-                        .replace(/\//g, "\\")
-                        .toLowerCase();
                     const isInPlaylist = paths.some(path =>
-                        normalizePath(path) === normalizePath(trackPath)
+                        isSamePath(path, trackPath)
                     );
 
                     return {
@@ -361,7 +368,17 @@ export class UI {
             }
         }, true);
         document.addEventListener("keydown", event => {
-            if (event.key === "Escape") this.clearSelection();
+            if (event.key === "Escape") {
+                this.clearSelection();
+                return;
+            }
+
+            if ((event.ctrlKey || event.metaKey) && event.code === "KeyA") {
+                const target = event.target instanceof Element ? event.target : null;
+                if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+                event.preventDefault();
+                this.selectAll();
+            }
         });
         this.addPlaylistDragAndDropEvents();
         this.app.addEventListener("click", async (event) => {
@@ -369,7 +386,7 @@ export class UI {
             const target = event.target instanceof Element ? event.target : null;
             const listItem = target?.closest(".folder__list-item");
             if (listItem && this.list.contains(listItem)) {
-                this.addSelection({ element: listItem });
+                this.addSelection({ element: listItem, shiftKey: event.shiftKey });
             }
 
             if (target?.closest("[data-create-playlist]")) {
@@ -382,12 +399,17 @@ export class UI {
                 const nextView = sidebarTab.dataset.sidebarTab;
                 if (!nextView || nextView === this.sidebarView) return;
                 this.sidebarView = nextView;
-                updateSidebar({ sidebar: this.sidebar, sidebarItems: this.config.sidebarItems, activeView: this.sidebarView });
+                this.renderSidebar();
                 saveSettingProperty({ property: "sidebarView", value: nextView });
                 return;
             }
 
             if (target?.closest(".sidebar")) {
+                if (target.closest("[data-now-playing-playlist]")) {
+                    this.openNowPlayingPlaylist();
+                    return;
+                }
+
                 const playlistItem = target.closest(".sidebar-playlist");
                 if (playlistItem) {
                     await this.playSavedPlaylist(playlistItem.dataset.playlistName);
@@ -599,17 +621,20 @@ export class UI {
             }
 
             if ((state.kind === "file" || state.kind === "track") && folder) {
+                this.clearSelection();
                 await this.moveFilesToFolder({
                     sourcePaths: state.paths,
                     targetPath: folder.dataset.path
                 });
             } else if (state.kind === "track") {
                 if (playlist) {
+                    this.clearSelection();
                     await this.addTracksToPlaylist({
                         trackPaths: state.trackPaths,
                         playlistName: playlist.dataset.playlistName
                     });
                 } else if (state.paths.length === 1 && this.activePlaylistName && track && this.list.contains(track)) {
+                    this.clearSelection();
                     await this.reorderPlaylistTracks({
                         sourcePath: state.path,
                         targetPath: track.dataset.path,
@@ -672,7 +697,7 @@ export class UI {
         if (movedCount) {
             this.clearSelection();
             try {
-                if (this.activePlaylistName || this.curPath === GO_TO_DIRECTIONS.web_search) {
+                if (this.activePlaylistName || this.isNowPlayingView || this.curPath === GO_TO_DIRECTIONS.web_search) {
                     const movedPathSet = new Set(movedPaths);
                     this.items = (this.items ?? []).filter(item => !movedPathSet.has(item.path));
                     this.showItems(this.items);
@@ -721,11 +746,7 @@ export class UI {
             ...folder,
             displayOrder
         }));
-        updateSidebar({
-            sidebar: this.sidebar,
-            sidebarItems: this.config.sidebarItems,
-            activeView: this.sidebarView
-        });
+        this.renderSidebar();
         try {
             await saveSettingProperty({ property: "sidebarItems", value: this.config.sidebarItems });
         } catch (error) {
@@ -830,11 +851,7 @@ export class UI {
 
         this.config.sidebarItems.playlists = playlists;
         this.config.playlistOrder = playlists.map(playlist => playlist.name);
-        updateSidebar({
-            sidebar: this.sidebar,
-            sidebarItems: this.config.sidebarItems,
-            activeView: this.sidebarView
-        });
+        this.renderSidebar();
         try {
             await saveSettingProperty({ property: "playlistOrder", value: this.config.playlistOrder });
         } catch (error) {
@@ -858,11 +875,7 @@ export class UI {
             this.config.sidebarItems.playlists = playlists.sort((left, right) =>
                 orderIndex.get(left.name) - orderIndex.get(right.name)
             );
-            updateSidebar({
-                sidebar: this.sidebar,
-                sidebarItems: this.config.sidebarItems,
-                activeView: this.sidebarView
-            });
+            this.renderSidebar();
         } catch (error) {
             this.updateStatus({
                 statusState: STATUS_STATES.error,
@@ -1032,6 +1045,7 @@ export class UI {
             }));
 
             this.activePlaylistName = name;
+            this.isNowPlayingView = false;
             this.updateListLocation();
             this.items = tracks;
             this.showItems(tracks);
@@ -1043,8 +1057,27 @@ export class UI {
         }
     }
 
+    setNowPlayingPlaylist(tracks = []) {
+        this.nowPlayingTracks = [...tracks];
+        this.renderSidebar();
+        if (this.isNowPlayingView) {
+            this.items = [...this.nowPlayingTracks];
+            this.showItems(this.items);
+        }
+    }
+
+    openNowPlayingPlaylist() {
+        this.activePlaylistName = null;
+        this.isNowPlayingView = true;
+        this.updateListLocation();
+        this.items = [...this.nowPlayingTracks];
+        this.showItems(this.items);
+    }
+
     updateListLocation(path = this.curPath) {
-        if (this.activePlaylistName) {
+        if (this.isNowPlayingView) {
+            this.listLocation.textContent = t("list.location.playlist", { name: t("playlist.nowPlaying") });
+        } else if (this.activePlaylistName) {
             this.listLocation.textContent = t("list.location.playlist", { name: this.activePlaylistName });
         } else if (path === GO_TO_DIRECTIONS.home) {
             this.listLocation.textContent = t("list.location.home");
@@ -1139,15 +1172,31 @@ export class UI {
     }
     async search(query) {
         this.activePlaylistName = null;
-        const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const regex = new RegExp(
-            `(${escapedQuery})|${escapedQuery.split(" ").join(".*")}`,
-            "i"
-        );
+        this.isNowPlayingView = false;
 
+        const trimmedQuery = query.trim();
+        if (!trimmedQuery) {
+            this.showItems(this.items);
+            return;
+        }
+
+        const terms = trimmedQuery.toLowerCase().split(/\s+/).filter(Boolean);
         const searchItems = this.items.filter(item => {
-            const meta = Object.values(item.meta ?? {}).join(" ");
-            return regex.test(item.name ?? "") || regex.test(meta);
+            const meta = item.meta ?? {};
+            const searchableText = [
+                item.name,
+                meta.title,
+                meta.artist,
+                meta.album,
+                meta.genre,
+                meta.year,
+                meta.comment
+            ]
+                .filter(value => value != null && value !== "")
+                .join(" ")
+                .toLowerCase();
+
+            return terms.every(term => searchableText.includes(term));
         });
         this.showItems(searchItems);
         // this.toggleLoadingScreen({ show: true });
@@ -1311,8 +1360,8 @@ export class UI {
         }
     }
 
-    async updateWithMeta({ item, itemElement }) {
-        return updateWithMeta(this, { item, itemElement });
+    async updateWithMeta(options) {
+        return updateWithMeta(this, options);
 
     }
     sortItems(items) {
@@ -1357,22 +1406,21 @@ export class UI {
     }
     addActiveFile(file, activity) {
         this.activeFile = file;
-        const folderPath = file?.path?.replace(/[\\\/][^\/\\]+$/, "");
-        const activeItems = this.listContainer.querySelectorAll(`li.played`);
-        activeItems.forEach(li => li.classList.remove("played"));
-        const activeElement = this.listContainer.querySelector(`li[data-path="${CSS.escape(file.path)}"]`);
+        this.listContainer.querySelectorAll("li.played").forEach(li => li.classList.remove("played"));
+        const activeElement = [...this.listContainer.querySelectorAll("li[data-path]")]
+            .find(li => isSamePath(li.dataset.path, file?.path));
         activeElement?.classList.add("played");
         this.updateAudioItemPlayButtons();
     }
     removeActiveFile(file) {
-        if (this.activeFile && (file?.path !== this.activeFile?.path)) {
+        if (this.activeFile && !isSamePath(file?.path, this.activeFile?.path)) {
             delete this.activeFile;
         }
     }
     updateAudioItemPlayButtons() {
         const currentPath = this.player.audio.paused ? null : this.player.getCurrentlyPlayed()?.path;
         this.listContainer.querySelectorAll(".audio-item__play-button").forEach(button => {
-            const isPlaying = button.closest("li")?.dataset.path === currentPath;
+            const isPlaying = isSamePath(button.closest("li")?.dataset.path, currentPath);
             const icon = button.querySelector(".svg-icon");
             icon?.classList.toggle("play_audio-icon", !isPlaying);
             icon?.classList.toggle("pause_audio-icon", isPlaying);
@@ -1380,24 +1428,61 @@ export class UI {
         });
     }
     selectedFilesList = [];
+    lastSelectedPath = null;
     clearSelection() {
         this.selectedFilesList
             .forEach(el => el.classList.remove("selected"));
+        this.list?.querySelectorAll(".selected")
+            .forEach(el => el.classList.remove("selected"));
         this.selectedFilesList = [];
+        this.lastSelectedPath = null;
     }
-    addSelection({ element, file }) {
+    selectAll() {
+        const items = [...this.list.querySelectorAll(".folder__list-item")];
+        this.clearSelection();
+        items.forEach(item => item.classList.add("selected"));
+        this.selectedFilesList = items;
+        this.lastSelectedPath = items.at(-1)?.dataset.path ?? null;
+    }
+    addSelection({ element, file, shiftKey = false }) {
         element ??= this.list.querySelector(`li[data-path="${file?.path}"]`);
         this.selectedFilesList = this.selectedFilesList.filter(selected => selected.isConnected);
         if (!element) return;
+
+        if (shiftKey) {
+            const items = [...this.list.querySelectorAll(".folder__list-item")];
+            const targetIndex = items.indexOf(element);
+            const anchorPath = this.lastSelectedPath ?? this.selectedFilesList.at(-1)?.dataset.path;
+            const anchorIndex = anchorPath
+                ? items.findIndex(item => isSamePath(item.dataset.path, anchorPath))
+                : -1;
+
+            if (anchorIndex !== -1 && targetIndex !== -1) {
+                const start = Math.min(anchorIndex, targetIndex);
+                const end = Math.max(anchorIndex, targetIndex);
+                items.slice(start, end + 1).forEach(item => {
+                    item.classList.add("selected");
+                    if (!this.selectedFilesList.includes(item)) {
+                        this.selectedFilesList.push(item);
+                    }
+                });
+                this.lastSelectedPath = anchorPath;
+                return;
+            }
+        }
 
         const selectedIndex = this.selectedFilesList.indexOf(element);
         if (selectedIndex !== -1) {
             element.classList.remove("selected");
             this.selectedFilesList.splice(selectedIndex, 1);
+            if (isSamePath(this.lastSelectedPath, element.dataset.path)) {
+                this.lastSelectedPath = this.selectedFilesList.at(-1)?.dataset.path ?? null;
+            }
             return;
         }
 
         element.classList.add("selected");
         this.selectedFilesList.push(element);
+        this.lastSelectedPath = element.dataset.path ?? null;
     }
 }

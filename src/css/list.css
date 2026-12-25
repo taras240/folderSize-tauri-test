@@ -102,11 +102,17 @@
 
 .folder__list-item.selected {
     background: var(--selection-color);
+    border-color: var(--accent-color);
+    border-style: dashed;
 }
 
 .folder__list-item.played .list-item__title {
     color: var(--active-color);
     font-weight: bold;
+}
+
+.audio-item__container {
+    overflow: hidden;
 }
 
 .audio-item__container>.list-item__title {
@@ -115,7 +121,7 @@
 }
 
 .audio-item__container>.list-item__description {
-    opacity: 0.6;
+    opacity: 0.3;
     max-width: 100%;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -218,6 +224,7 @@ li:hover .audio-item__play-button,
     white-space: nowrap;
     overflow: hidden;
     flex-basis: auto;
+    margin-bottom: 0.25rem;
 }
 
 .list-item__space {

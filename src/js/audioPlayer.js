@@ -289,8 +289,8 @@ export class Player {
             document.addEventListener("mousemove", onMouseMove);
             document.addEventListener("mouseup", onMouseUp, { once: true });
         });
-        this.playerElements.currentListButton.addEventListener("click", event => {
-            ui.goto(this.getCurrentFolderPath())
+        this.playerElements.currentListButton.addEventListener("click", () => {
+            ui.openNowPlayingPlaylist();
         })
 
         this.audioEndedHandler = () => this.playNext();
@@ -299,16 +299,32 @@ export class Player {
         this.playerElements.container.classList.toggle("hidden", !this.getCurrentlyPlayed());
         this.playerElements.shuffleButton.classList.toggle("active", this.isShuffle);
     }
+    isSamePlaylist(nextPlaylist = []) {
+        const currentPlaylist = this.playlist ?? [];
+        if (currentPlaylist.length !== nextPlaylist.length) return false;
+        return currentPlaylist.every((item, index) => item?.path === nextPlaylist[index]?.path);
+    }
     async createPlaylist({ folderPath, filePath, filesList }) {
         folderPath ??= filePath?.replace(/[\\\/][^\/\\]+$/, "");
 
         const folderItems = filesList || await getFolderItems(folderPath);
         const playlist = folderItems.filter(item => isAudio(item));
+        const playlistChanged = !this.isSamePlaylist(playlist);
         this.playlist = playlist;
+        if (playlistChanged) {
+            ui.setNowPlayingPlaylist(playlist);
+        }
     }
     async openFile(file, filesList) {
         const curFile = this.getCurrentlyPlayed();
         if (curFile && curFile.path === file.path) {
+            if (filesList) {
+                const nextPlaylist = filesList.filter(item => isAudio(item));
+                if (!this.isSamePlaylist(nextPlaylist)) {
+                    await this.createPlaylist({ filePath: file.path, filesList });
+                    this.playlistIndex = this.playlist.findIndex(item => item.path === file.path);
+                }
+            }
             this.resume();
         }
         else {

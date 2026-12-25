@@ -75,6 +75,8 @@
   "playlist.openError": "Could not open playlist “{name}”: {error}",
   "playlist.updateError": "Could not update playlist: {error}",
   "playlist.loadError": "Could not load playlists: {error}",
+  "playlist.nowPlaying": "Now Playing",
+  "playlist.nowPlayingHint": "Current playback queue (cannot be edited, renamed, or deleted)",
   "metadata.title": "Edit Metadata",
   "metadata.titleField": "Title",
   "metadata.artist": "Artist",

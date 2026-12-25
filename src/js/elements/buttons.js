@@ -30,7 +30,7 @@ const buttonsHtml = {
         id,
         classList: ["header-control", "control-button", "folder-size-button", ...classList],
         iconHtml: iconsHtml.folderInfo,
-        title: t("button.folderSize"),
+        // title: t("button.folderSize"),
         titleKey: "button.folderSize",
         tooltipKey: "tooltip.folderSize"
     }),
@@ -38,7 +38,7 @@ const buttonsHtml = {
         id,
         classList: ["header-control", "control-button", ...classList],
         iconHtml: iconsHtml.fullFolder,
-        title: t("button.innerFiles"),
+        // title: t("button.innerFiles"),
         titleKey: "button.innerFiles",
         tooltipKey: "tooltip.innerFiles"
     }),
@@ -46,7 +46,7 @@ const buttonsHtml = {
         id,
         classList: ["header-control", "control-button", "folder-library-button", ...classList],
         iconHtml: iconsHtml.videoLibrary,
-        title: t("button.view"),
+        // title: t("button.view"),
         titleKey: "button.view",
         tooltipKey: "tooltip.view"
     }),
@@ -67,7 +67,7 @@ const buttonsHtml = {
         id,
         classList: ["header-control", "control-button", "sort-list-button", ...classList],
         iconHtml: iconsHtml.sort,
-        title: t("button.sort"),
+        // title: t("button.sort"),
         titleKey: "button.sort",
         tooltipKey: "tooltip.sort"
     }),
@@ -88,7 +88,7 @@ export const controlButtons = {
 }
 const iconButton = ({ id, classList, iconHtml, title = "", titleKey, tooltipKey }) => {
     return `
-        <button id="${id}" class="${classList.join(" ")}" data-i18n-tooltip="${tooltipKey}" data-i18n-aria-label="${tooltipKey}">
+        <button id="${id}" class="${classList.join(" ")}" data-i18n-title="${tooltipKey}" data-i18n-aria-label="${tooltipKey}">
           ${iconHtml}${title ? `<p class="control-button-text"${titleKey ? ` data-i18n="${titleKey}"` : ""}>${title}</p>` : ""}
         </button>
     `

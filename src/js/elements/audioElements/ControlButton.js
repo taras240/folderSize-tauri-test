@@ -5,9 +5,8 @@ export function AudioControlButton({ id, classList = [], icon, tooltipKey }) {
         <button 
             id="${id}" 
             class="audio__control-button ${classList.length ? classList.join(" ") : id}"
-            data-i18n-tooltip="${tooltipKey}"
-            data-i18n-aria-label="${tooltipKey}"
-            data-tooltip-position="top">
+            data-i18n-title="${tooltipKey}"
+            data-i18n-aria-label="${tooltipKey}">
                 ${icon}
         </button>`);
 }

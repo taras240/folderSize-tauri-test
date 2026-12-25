@@ -9,6 +9,7 @@ import { LIST_VIEW_TYPES } from "../enums/listViews.js";
 import { shuffle, sortBy, SORT_NAMES } from "../functions/filesSort.js";
 import { applyTranslations } from "../i18n.js";
 import { AudioElement } from "../elements/listItems/AudioItem.js";
+import { isSamePath } from "../functions/listFuncs.js";
 
 const METADATA_BATCH_SIZE = 10;
 
@@ -37,7 +38,7 @@ export function showFiles(ui, items) {
         const itemElement = listElement(item, LIST_VIEW_TYPES.files);
         if (!itemElement) continue;
 
-        itemElement.classList.toggle("played", item.path === activePath);
+        itemElement.classList.toggle("played", isSamePath(item.path, activePath));
         if (item.is_dir || item.is_drive) {
             itemElement.addEventListener("click", () => ui.goto(item.path));
         }
@@ -139,7 +140,7 @@ export async function showAudio(ui, items) {
         const itemElement = listElement(item, ui.listViewType);
         if (!itemElement) continue;
 
-        itemElement.classList.toggle("played", item.path === activePath);
+        itemElement.classList.toggle("played", isSamePath(item.path, activePath));
         fragment.append(itemElement);
 
         if (isAudio(item)) metadataItems.push({ item, itemElement });
@@ -161,16 +162,28 @@ export async function showAudio(ui, items) {
     }
 }
 
-export async function updateWithMeta(ui, { item, itemElement }) {
+export async function updateWithMeta(ui, { item, itemElement, forceRefresh = false }) {
     if (!item || item.type === LIST_ITEM_TYPES.URL) return;
-    itemElement ??= ui.app.querySelector(`li[data-path="${CSS.escape(item.path)}"]`);
+    itemElement ??= [...ui.app.querySelectorAll("li[data-path]")]
+        .find(li => isSamePath(li.dataset.path, item.path));
     if (!itemElement) return;
 
-    const meta = await getMetaData(item, { isAudio: true });
+    const meta = await getMetaData(item, { isAudio: true, forceRefresh });
     if (!itemElement.isConnected) return;
     item.meta = meta;
+    const listItem = ui.items?.find(entry => isSamePath(entry?.path, item.path));
+    if (listItem) listItem.meta = meta;
+    const nowPlayingItem = ui.nowPlayingTracks?.find(entry => isSamePath(entry?.path, item.path));
+    if (nowPlayingItem) nowPlayingItem.meta = meta;
+    const wasSelected = itemElement.classList.contains("selected");
     const replacement = AudioElement({ ...item, ...meta });
     if (!replacement) return;
+    replacement.classList.toggle("played", isSamePath(item.path, ui.activeFile?.path));
+    if (wasSelected) {
+        replacement.classList.add("selected");
+        const selectedIndex = ui.selectedFilesList.indexOf(itemElement);
+        if (selectedIndex !== -1) ui.selectedFilesList[selectedIndex] = replacement;
+    }
     itemElement.replaceWith(replacement);
     applyTranslations(replacement);
 }

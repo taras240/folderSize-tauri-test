@@ -2,18 +2,32 @@ import { invoke } from '@tauri-apps/api/core';
 import { LIST_ITEM_TYPES } from '../../enums/listItems.js';
 import { getRASystemID } from './raSystem.js';
 import { getFromMetaLibrary, pushToMetaLibrary } from '../../config.js';
+import { isSamePath } from '../listFuncs.js';
 let hashes;
 let isWorking = false;
 let query = [];
 const metadataCache = new Map();
 const metadataRequests = new Map();
-export const getMetaData = async (file, { isVideo, isAudio } = {}) => {
+export const invalidateMetaData = (path) => {
+    if (!path) return;
+    for (const key of metadataCache.keys()) {
+        const keyPath = key.replace(/:[^:]*:[^:]*$/, "");
+        if (isSamePath(keyPath, path)) {
+            metadataCache.delete(key);
+        }
+    }
+};
+export const getMetaData = async (file, { isVideo, isAudio, forceRefresh = false } = {}) => {
     if (file.type === LIST_ITEM_TYPES.URL) return file;
     if (isAudio) {
         const cacheKey = `${file.path}:${file.size ?? ""}:${file.modified ?? file.modifiedDate ?? ""}`;
-        const cachedMeta = metadataCache.get(cacheKey);
-        if (cachedMeta?.duration != null) return cachedMeta;
-        metadataCache.delete(cacheKey);
+        if (forceRefresh) {
+            metadataCache.delete(cacheKey);
+        } else {
+            const cachedMeta = metadataCache.get(cacheKey);
+            if (cachedMeta?.duration != null) return cachedMeta;
+            metadataCache.delete(cacheKey);
+        }
         if (metadataRequests.has(cacheKey)) return metadataRequests.get(cacheKey);
 
         const request = (async () => {

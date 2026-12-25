@@ -34,11 +34,8 @@ const headerControls = () => {
         onInput: (event) => ui.search(event.currentTarget.value)
     });
     searchInput.dataset.i18nPlaceholder = "header.search";
+    searchInput.dataset.i18nTitle = "tooltip.search";
     searchInput.dataset.i18nAriaLabel = "tooltip.search";
-    const searchInputContainer = fromHtml(`
-        <div class="search-input-tooltip" data-i18n-tooltip="tooltip.search"></div>
-    `);
-    searchInputContainer.append(searchInput);
     const spacebar = fromHtml(`
             <div class="list-item__space"></div>
         `)
@@ -55,7 +52,7 @@ const headerControls = () => {
         controlButtons.fullFolder({ id: "control-show-all-files" }),
         controlButtons.videoLibrary({ id: "control-switch-view" }),
         spacebar,
-        searchInputContainer,
+        searchInput,
     )
     return controls;
 }

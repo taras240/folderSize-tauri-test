@@ -9,6 +9,16 @@ import { t } from "../i18n.js";
 
 
 
+export const normalizePath = path => (
+    path
+        ? path.replace(/^\\\\\?\\/, "").replace(/\//g, "\\").toLowerCase()
+        : ""
+);
+
+export const isSamePath = (left, right) => (
+    Boolean(left && right) && normalizePath(left) === normalizePath(right)
+);
+
 export const getDrives = async () => {
     const disks = await invoke("list_disks");
     // [{

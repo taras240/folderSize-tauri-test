@@ -3,7 +3,7 @@ import { ui } from "../../../main.js";
 import { LIST_ITEM_TYPES } from "../../enums/listItems.js";
 import { LIST_VIEW_TYPES } from "../../enums/listViews.js";
 import { isAudio } from "../../functions/fileFormats.js";
-import { deletePath } from "../../functions/listFuncs.js";
+import { deletePath, isSamePath } from "../../functions/listFuncs.js";
 import { fileHtml } from "../listItems.js";
 import { fileTypeHtml } from "./components/badges.js";
 import { getMetaData } from "../../functions/metaData/metaData.js";
@@ -50,17 +50,18 @@ const audioFileHtml = (item) => {
 }
 export const AudioElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
     if (!isAudio(item)) return;
-    const { name, size, modified, readonly, hidden, path, fileType, cover } = item;
+    const { name, normalizedName, size, modified, readonly, hidden, path, fileType, cover } = item;
     const element = document.createElement("li");
     element.dataset.type = LIST_ITEM_TYPES.FILE;
     element.classList.add("folder__list-item");
     element.classList.add("draggable-file");
+    element.setAttribute("title", normalizedName);
     element.dataset.name = name;
     element.dataset.path = path;
     element.dataset.size = size;
     element.classList.add("draggable-track");
     element.innerHTML = audioFileHtml(item);
-    element.dataset.i18nTooltip = "playlist.dragTrackHint";
+    element.dataset.i18nTitle = "playlist.dragTrackHint";
     const coverElement = element.querySelector(".audio-item__icon");
     if (cover && coverElement) {
         coverElement.src = cover;
@@ -72,7 +73,7 @@ export const AudioElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
         event.stopPropagation();
         if (event.detail > 1) return;
         const currentTrack = ui.player.getCurrentlyPlayed();
-        const isCurrentTrack = currentTrack?.path === item.path;
+        const isCurrentTrack = isSamePath(currentTrack?.path, item.path);
         if (isCurrentTrack && !ui.player.audio.paused) {
             ui.player.pause();
         }
@@ -94,7 +95,8 @@ export const AudioElement = (item, listViewType = LIST_VIEW_TYPES.files) => {
 
     item.element = element;
     const currentTrack = ui.player.getCurrentlyPlayed();
-    const isPlaying = !ui.player.audio.paused && currentTrack?.path === path;
+    const isPlaying = !ui.player.audio.paused && isSamePath(currentTrack?.path, path);
+    element.classList.toggle("played", isSamePath(ui.activeFile?.path, path));
     const playIcon = playButton?.querySelector(".svg-icon");
     playIcon?.classList.toggle("play_audio-icon", !isPlaying);
     playIcon?.classList.toggle("pause_audio-icon", isPlaying);

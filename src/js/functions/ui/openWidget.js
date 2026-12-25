@@ -2,6 +2,7 @@ import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { ui } from "../../../main.js";
 import { WIDGET_TYPES } from "../../enums/widgetTypes.js";
 import { getSystemLanguage, t } from "../../i18n.js";
+import { invalidateMetaData } from "../metaData/metaData.js";
 export function openWidget(widgetName, props) {
     switch (widgetName) {
         case (WIDGET_TYPES.tags):
@@ -32,6 +33,7 @@ async function openTagEditor({ file }) {
     });
     win.once("save-tags", (event) => {
         const { file } = event.payload;
-        ui.updateWithMeta(file);
+        invalidateMetaData(file?.path);
+        ui.updateWithMeta({ item: file, forceRefresh: true });
     });
 }
