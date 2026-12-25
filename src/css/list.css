@@ -121,7 +121,7 @@
 }
 
 .audio-item__container>.list-item__description {
-    opacity: 0.3;
+    color: var(--secondary-font-color);
     max-width: 100%;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -191,6 +191,11 @@ li:hover .audio-item__play-button,
 .audio-item__icon:not([src]),
 .audio-item__icon[src=""] {
     display: none;
+}
+
+.audio-item__duration {
+    color: var(--secondary-font-color);
+    margin-right: 1rem;
 }
 
 .folder__list-item[data-type="folder"] {
